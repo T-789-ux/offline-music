@@ -7,3 +7,5 @@
 ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น
 
 เมื่อแก้ไฟล์ใดของแอป ให้เปลี่ยนเลขของ `NAME` ใน `sw.js` เพื่อให้เครื่องที่ติดตั้งไว้ได้รับรุ่นใหม่
+
+การแปลง MP3 ใช้ [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0, ไฟล์ `lame.js` และ `lame-LICENSE.txt`)

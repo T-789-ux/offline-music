@@ -22,7 +22,9 @@ async function tx(mode, work) {
 const blobOf = id => tx('readonly', (s, a) => a.get(id));
 
 let toastTimer;
-function toast(text) { $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4500); }
+// An open dialog covers the page, so the message has to sit inside it to be seen.
+const placeToast = () => { const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body; if ($('toast').parentElement !== host) host.append($('toast')); };
+function toast(text) { placeToast(); $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4500); }
 
 // ---------- list
 function shown() {
@@ -56,9 +58,24 @@ function measure(blob) {
     a.preload = 'metadata'; a.onloadedmetadata = () => end({ duration: isFinite(a.duration) ? a.duration : 0 }); a.onerror = () => end({ bad: true }); a.src = u;
   });
 }
-const TYPES = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg' };
+const TYPES = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', mov: 'video/quicktime', webm: 'video/webm' };
+const LONGEST = 20 * 60; // decoded sound is large: about 21 MB a minute, more would crash a phone
+async function toMp3(buf, progress) {
+  progress(0);
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const pcm = await new Promise((ok, no) => { const p = new Ctx(2, 1, 44100).decodeAudioData(buf, ok, no); p?.catch?.(no); });
+  const left = pcm.getChannelData(0).slice(), right = pcm.numberOfChannels > 1 ? pcm.getChannelData(1).slice() : null;
+  const w = new Worker('mp3-worker.js');
+  try {
+    return await new Promise((ok, no) => {
+      w.onerror = no; w.onmessage = e => e.data.blob ? ok({ blob: e.data.blob, duration: pcm.duration }) : progress(e.data.progress);
+      w.postMessage({ left, right, rate: pcm.sampleRate }, [left.buffer, ...(right ? [right.buffer] : [])]);
+    });
+  } finally { w.terminate(); }
+}
+let adding = false;
 async function addFiles(files) {
-  let added = 0, dup = 0; const bad = [];
+  let added = 0, dup = 0, kept = 0; const bad = [];
   navigator.storage?.persist?.().catch(() => {});
   for (const [i, f] of files.entries()) {
     toast(`กำลังเพิ่ม ${i + 1} จาก ${files.length}`);
@@ -67,9 +84,14 @@ async function addFiles(files) {
     try {
       const ext = f.name.split('.').pop().toLowerCase(), buf = await f.arrayBuffer();
       const real = /^(m4a|mp4)$/.test(ext) ? Lib.fixFragmented(buf) : 0;
-      const blob = new Blob([buf], { type: TYPES[ext] || f.type || 'audio/mpeg' }), info = await measure(blob);
-      if (info.bad) { bad.push(f.name); continue; }
-      const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: f.size, duration: real || info.duration, added: Date.now() + i, color: songs.length };
+      const original = new Blob([buf], { type: TYPES[ext] || f.type || 'audio/mpeg' }), info = await measure(original);
+      let blob = original, length = real || info.duration, mp3 = null;
+      if ($('convert').checked && ext !== 'mp3') {
+        if (length <= LONGEST) try { mp3 = await toMp3(buf, p => toast(`กำลังแปลงเป็น MP3 เพลงที่ ${i + 1} จาก ${files.length} (${Math.round(p * 100)}%)`)); } catch (e) { console.warn(e); }
+        if (mp3) { blob = mp3.blob; length = mp3.duration; } else if (!info.bad) kept++;
+      }
+      if (info.bad && !mp3) { bad.push(f.name); continue; }
+      const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: blob.size, type: blob.type, duration: length, added: Date.now() + i, color: songs.length };
       await tx('readwrite', (a, b) => { a.put(s); b.put(blob, s.id); });
       songs.push(s); added++; draw();
     } catch (e) {
@@ -79,10 +101,15 @@ async function addFiles(files) {
     }
   }
   if (added) $('adder').close();
-  toast([added && `เพิ่มแล้ว ${added} เพลง`, dup && `มีอยู่แล้ว ${dup} เพลง`, bad.length && `เครื่องนี้เปิดไม่ได้: ${bad.join(', ')}`].filter(Boolean).join(' '));
+  toast([added && `เพิ่มแล้ว ${added} เพลง`, dup && `มีอยู่แล้ว ${dup} เพลง`, kept && `แปลงเป็น MP3 ไม่ได้ ${kept} เพลง จึงเก็บไฟล์เดิมไว้`, bad.length && `เครื่องนี้เปิดไม่ได้: ${bad.join(', ')}`].filter(Boolean).join(' '));
   if (current) prepare();
 }
-$('files').onchange = async e => { const f = [...e.target.files]; await addFiles(f); e.target.value = ''; };
+$('files').onchange = async e => {
+  const f = [...e.target.files]; if (adding || !f.length) return;
+  adding = true; $('files').disabled = true; $('files').parentElement.setAttribute('aria-disabled', 'true');
+  try { await addFiles(f); } finally { adding = false; $('files').disabled = false; $('files').parentElement.removeAttribute('aria-disabled'); e.target.value = ''; }
+};
+$('convert').checked = saved.convert !== false; $('convert').onchange = () => keep({ convert: $('convert').checked });
 $('add').onclick = $('add2').onclick = () => $('adder').showModal();
 
 // ---------- YouTube links: the browser cannot fetch them itself, so a-Shell does it
@@ -103,7 +130,14 @@ $('copy').onclick = async () => {
 };
 
 // ---------- edit
-function edit(s) { editing = s; $('name').value = s.title; $('del').textContent = 'ลบเพลงนี้ออกจากแอป'; delete $('del').dataset.sure; $('editor').showModal(); }
+const EXT = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/flac': 'flac', 'audio/ogg': 'ogg', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+let outgoing = null; // read when the dialog opens: iOS only shares straight after a tap
+function edit(s) { editing = s; outgoing = null; $('export').disabled = true; blobOf(s.id).then(b => { if (editing === s && b) { outgoing = b; $('export').disabled = false; } }).catch(() => {}); $('name').value = s.title; $('del').textContent = 'ลบเพลงนี้ออกจากแอป'; delete $('del').dataset.sure; $('editor').showModal(); }
+$('export').onclick = async () => {
+  const name = editing.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + '.' + (EXT[outgoing.type] || 'm4a'), file = new File([outgoing], name, { type: outgoing.type });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
 $('save').onclick = async () => {
   const t = $('name').value.trim(); if (!t) return $('name').focus();
   try { const s = { ...editing, title: t }; await tx('readwrite', a => a.put(s)); editing.title = t; } catch { return toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
@@ -198,6 +232,7 @@ if ('mediaSession' in navigator) for (const [k, f] of [['play', () => audio.play
 // ---------- start up
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', placeToast));
 $('search').oninput = draw; $('sort').value = saved.sort || 'new'; $('sort').onchange = () => { keep({ sort: $('sort').value }); draw(); };
 if (!(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) {
   $('install').hidden = false;

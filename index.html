@@ -72,24 +72,23 @@
 <dialog id="adder" aria-labelledby="addH">
   <button class="close" data-close>ปิด</button>
   <h2 id="addH">เพิ่มเพลง</h2>
-  <label class="solid file">เลือกไฟล์เพลงในเครื่อง<input id="files" type="file" multiple accept="audio/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4"></label>
-  <p>เลือกได้หลายไฟล์พร้อมกัน แอปจะเก็บสำเนาไว้ในเครื่องนี้</p>
-  <h3>จากลิงก์ YouTube</h3>
-  <p class="warn">เงื่อนไขของ YouTube ไม่อนุญาตให้ดาวน์โหลดนอกแอปของเขา ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น เช่น คลิปของคุณเองหรือเพลง Creative Commons</p>
-  <textarea id="links" rows="3" placeholder="วางลิงก์ บรรทัดละเพลง" aria-label="ลิงก์ YouTube" autocapitalize="off" spellcheck="false"></textarea>
+  <h3>1. โหลดจากลิงก์ YouTube</h3>
+  <textarea id="links" rows="2" placeholder="วางลิงก์ บรรทัดละเพลง" aria-label="ลิงก์ YouTube" autocapitalize="off" spellcheck="false"></textarea>
   <p id="linkMsg" role="status"></p>
   <div id="ios">
-    <a id="run" class="solid" aria-disabled="true">โหลดด้วย a-Shell</a>
-    <ol>
-      <li>เมื่อ a-Shell โหลดเสร็จ ให้กลับมาที่แอปนี้</li>
-      <li>กดเลือกไฟล์เพลงในเครื่อง แล้วเปิด On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music</li>
-    </ol>
+    <a id="run" class="solid" aria-disabled="true">โหลดจากลิงก์</a>
+    <p>a-Shell จะเปิดขึ้นมาโหลดให้ เมื่อเสร็จแล้วกลับมาทำข้อ 2</p>
     <details><summary>ใช้ครั้งแรก ตั้งค่าก่อน</summary>
       <p><a href="https://apps.apple.com/app/a-shell-mini/id1543537943" target="_blank" rel="noopener">ติดตั้ง a-Shell mini จาก App Store</a> (ฟรี ใช้พื้นที่ราว 380 MB) แล้วกดปุ่มนี้หนึ่งครั้ง ถ้าวันหลังโหลดไม่ได้ ให้กดซ้ำเพื่ออัปเดต</p>
       <a id="setup" class="line-btn">ติดตั้งตัวโหลดใน a-Shell</a>
     </details>
   </div>
   <button id="copy" class="line-btn" disabled>คัดลอกคำสั่ง</button>
+  <p class="warn">เงื่อนไขของ YouTube ไม่อนุญาตให้ดาวน์โหลดนอกแอปของเขา ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น เช่น คลิปของคุณเองหรือเพลง Creative Commons</p>
+  <h3>2. แปลงเป็น MP3 แล้วเก็บไว้ฟัง</h3>
+  <label class="solid file">เลือกวิดีโอหรือไฟล์เพลง<input id="files" type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm"></label>
+  <p>ไฟล์ที่โหลดจากข้อ 1 อยู่ใน On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music เลือกได้หลายไฟล์พร้อมกัน</p>
+  <label class="check"><input id="convert" type="checkbox"> แปลงเป็น MP3</label>
 </dialog>
 
 <dialog id="editor" aria-labelledby="edH">
@@ -97,6 +96,7 @@
   <label for="name">ชื่อเพลง</label>
   <input id="name" type="text" autocomplete="off">
   <div class="row"><button id="save" class="solid">บันทึกชื่อ</button><button data-close class="line-btn">ยกเลิก</button></div>
+  <button id="export" class="line-btn">บันทึกไฟล์ออกจากแอป</button><br>
   <button id="del" class="danger">ลบเพลงนี้ออกจากแอป</button>
 </dialog>
 
