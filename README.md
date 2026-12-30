@@ -9,3 +9,11 @@
 เมื่อแก้ไฟล์ใดของแอป ให้เปลี่ยนเลขของ `NAME` ใน `sw.js` เพื่อให้เครื่องที่ติดตั้งไว้ได้รับรุ่นใหม่
 
 การแปลง MP3 ใช้ [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0, ไฟล์ `lame.js` และ `lame-LICENSE.txt`)
+
+## โหลดจากลิงก์ด้วยปุ่มเดียว
+
+`helper/helper.py` รันบนคอมของคุณเอง (ต้องมี Python 3.11 ขึ้นไป) และเปิดให้โทรศัพท์เรียกผ่าน Tailscale เท่านั้น
+
+1. ติดตั้ง Tailscale บนคอมและโทรศัพท์ แล้วเข้าสู่ระบบบัญชีเดียวกัน
+2. บนคอม รัน `python helper.py` และ `tailscale serve --bg localhost:8765`
+3. ดูที่อยู่ด้วย `tailscale serve status` แล้วใส่ในแอปที่ "เชื่อมต่อคอมที่ช่วยโหลด"

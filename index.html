@@ -72,22 +72,26 @@
 <dialog id="adder" aria-labelledby="addH">
   <button class="close" data-close>ปิด</button>
   <h2 id="addH">เพิ่มเพลง</h2>
-  <h3>1. โหลดจากลิงก์ YouTube</h3>
+  <h3>แปลงจากลิงก์ YouTube</h3>
   <textarea id="links" rows="2" placeholder="วางลิงก์ บรรทัดละเพลง" aria-label="ลิงก์ YouTube" autocapitalize="off" spellcheck="false"></textarea>
   <p id="linkMsg" role="status"></p>
-  <div id="ios">
-    <a id="run" class="solid" aria-disabled="true">โหลดจากลิงก์</a>
-    <p>a-Shell จะเปิดขึ้นมาโหลดให้ เมื่อเสร็จแล้วกลับมาทำข้อ 2</p>
-    <details><summary>ใช้ครั้งแรก ตั้งค่าก่อน</summary>
-      <p><a href="https://apps.apple.com/app/a-shell-mini/id1543537943" target="_blank" rel="noopener">ติดตั้ง a-Shell mini จาก App Store</a> (ฟรี ใช้พื้นที่ราว 380 MB) แล้วกดปุ่มนี้หนึ่งครั้ง ถ้าวันหลังโหลดไม่ได้ ให้กดซ้ำเพื่ออัปเดต</p>
-      <a id="setup" class="line-btn">ติดตั้งตัวโหลดใน a-Shell</a>
-    </details>
-  </div>
-  <button id="copy" class="line-btn" disabled>คัดลอกคำสั่ง</button>
+  <button id="go" class="solid wide" disabled>แปลงเป็น MP3</button>
+  <details id="pcBox"><summary id="pcState">เชื่อมต่อคอมที่ช่วยโหลด</summary>
+    <label for="pc">ที่อยู่ของคอมใน Tailscale</label>
+    <input id="pc" type="text" inputmode="url" placeholder="https://ชื่อคอม.xxxx.ts.net" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <p><button id="pcSave" class="line-btn">เชื่อมต่อ</button></p>
+  </details>
+  <details><summary>โหลดโดยไม่ใช้คอม</summary>
+    <div id="ios">
+      <p><a href="https://apps.apple.com/app/a-shell-mini/id1543537943" target="_blank" rel="noopener">ติดตั้ง a-Shell mini</a> (ฟรี ใช้พื้นที่ราว 380 MB) แล้วกดติดตั้งตัวโหลดหนึ่งครั้ง จากนั้นวางลิงก์ด้านบนแล้วกดโหลดด้วย a-Shell เสร็จแล้วกลับมาเลือกไฟล์จาก On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music</p>
+      <p class="btns"><a id="setup" class="line-btn">ติดตั้งตัวโหลด</a><a id="run" class="line-btn" aria-disabled="true">โหลดด้วย a-Shell</a></p>
+    </div>
+    <button id="copy" class="line-btn" disabled>คัดลอกคำสั่ง</button>
+  </details>
   <p class="warn">เงื่อนไขของ YouTube ไม่อนุญาตให้ดาวน์โหลดนอกแอปของเขา ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น เช่น คลิปของคุณเองหรือเพลง Creative Commons</p>
-  <h3>2. แปลงเป็น MP3 แล้วเก็บไว้ฟัง</h3>
+  <h3>จากไฟล์ในเครื่อง</h3>
   <label class="solid file">เลือกวิดีโอหรือไฟล์เพลง<input id="files" type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm"></label>
-  <p>ไฟล์ที่โหลดจากข้อ 1 อยู่ใน On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music เลือกได้หลายไฟล์พร้อมกัน</p>
+  <p>เลือกได้หลายไฟล์พร้อมกัน</p>
   <label class="check"><input id="convert" type="checkbox"> แปลงเป็น MP3</label>
 </dialog>
 

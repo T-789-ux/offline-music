@@ -74,7 +74,7 @@ async function toMp3(buf, progress) {
   } finally { w.terminate(); }
 }
 let adding = false;
-async function addFiles(files) {
+async function addFiles(files, missed = '') {
   let added = 0, dup = 0, kept = 0; const bad = [];
   navigator.storage?.persist?.().catch(() => {});
   for (const [i, f] of files.entries()) {
@@ -101,24 +101,26 @@ async function addFiles(files) {
     }
   }
   if (added) $('adder').close();
-  toast([added && `เพิ่มแล้ว ${added} เพลง`, dup && `มีอยู่แล้ว ${dup} เพลง`, kept && `แปลงเป็น MP3 ไม่ได้ ${kept} เพลง จึงเก็บไฟล์เดิมไว้`, bad.length && `เครื่องนี้เปิดไม่ได้: ${bad.join(', ')}`].filter(Boolean).join(' '));
+  toast([added && `เพิ่มแล้ว ${added} เพลง`, dup && `มีอยู่แล้ว ${dup} เพลง`, kept && `แปลงเป็น MP3 ไม่ได้ ${kept} เพลง จึงเก็บไฟล์เดิมไว้`, bad.length && `เครื่องนี้เปิดไม่ได้: ${bad.join(', ')}`, missed].filter(Boolean).join(' '));
   if (current) prepare();
 }
-$('files').onchange = async e => {
-  const f = [...e.target.files]; if (adding || !f.length) return;
-  adding = true; $('files').disabled = true; $('files').parentElement.setAttribute('aria-disabled', 'true');
-  try { await addFiles(f); } finally { adding = false; $('files').disabled = false; $('files').parentElement.removeAttribute('aria-disabled'); e.target.value = ''; }
-};
+async function busy(work) {
+  if (adding) return;
+  const off = on => { adding = on; $('files').disabled = on; $('files').parentElement.setAttribute('aria-disabled', String(on)); $('go').disabled = on || !ids.length; };
+  off(true); try { await work(); } finally { off(false); }
+}
+$('files').onchange = e => { const f = [...e.target.files]; if (f.length) busy(() => addFiles(f)).finally(() => e.target.value = ''); };
 $('convert').checked = saved.convert !== false; $('convert').onchange = () => keep({ convert: $('convert').checked });
 $('add').onclick = $('add2').onclick = () => $('adder').showModal();
 
 // ---------- YouTube links: the browser cannot fetch them itself, so a-Shell does it
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const ashell = c => 'ashell:' + encodeURIComponent(c);
-let command = '';
+let command = '', ids = [];
 $('ios').hidden = !IOS; $('setup').href = ashell('pip install -U yt-dlp');
 $('links').oninput = () => {
-  const parts = $('links').value.split(/\s+/).filter(Boolean), ids = [...new Set(parts.map(Lib.videoId).filter(Boolean))], wrong = parts.filter(p => !Lib.videoId(p)).length;
+  const parts = $('links').value.split(/\s+/).filter(Boolean), wrong = parts.filter(p => !Lib.videoId(p)).length;
+  ids = [...new Set(parts.map(Lib.videoId).filter(Boolean))]; $('go').disabled = adding || !ids.length;
   command = ids.length ? Lib.command(ids, IOS ? '~/Documents/Music/' : '') : '';
   $('linkMsg').textContent = [ids.length && `พร้อมโหลด ${ids.length} เพลง`, wrong && `ใช้ไม่ได้ ${wrong} ลิงก์ ต้องเป็นลิงก์วิดีโอ YouTube`].filter(Boolean).join(' ');
   $('copy').disabled = !command; $('run').setAttribute('aria-disabled', String(!command));
@@ -128,6 +130,47 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(command); toast(IOS ? 'คัดลอกแล้ว วางใน a-Shell ได้เลย' : 'คัดลอกแล้ว นำไปรันในเครื่องที่มี yt-dlp'); }
   catch { toast('คัดลอกไม่ได้ ใช้ปุ่มโหลดด้วย a-Shell แทน'); }
 };
+
+// ---------- one tap: the person's own computer downloads, this phone converts and keeps the MP3
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function ask(path, options = {}, ms = 15000) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
+  try { const r = await fetch(saved.pc + path, { ...options, signal: stop.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return path.endsWith('/file') ? await r.blob() : await r.json(); }
+  finally { clearTimeout(t); }
+}
+// A phone that was locked or changed network drops a request or two, so a short gap is not a failure.
+async function patient(path, ms) { for (let i = 0; ; i++) try { return await ask(path, {}, ms); } catch (e) { if (i >= 4) throw e; await wait(1500); } }
+async function grab(id, n, of) {
+  const { job } = await ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  for (;;) {
+    const s = await patient('/jobs/' + job);
+    if (s.state === 'failed') throw new Error(s.error);
+    if (s.state === 'done') return new File([await patient(`/jobs/${job}/file`, 180000)], `${s.title.replace(/[\\/]/g, ' ')} [${id}].${s.ext}`);
+    toast(`กำลังโหลดเพลงที่ ${n} จาก ${of} (${Math.round(s.progress * 100)}%)`); await wait(1000);
+  }
+}
+$('go').onclick = () => {
+  if (!saved.pc) { $('pcBox').open = true; $('pc').focus(); return toast('เชื่อมต่อคอมก่อน แล้วกดแปลงอีกครั้ง'); }
+  busy(async () => {
+    const list = [...ids], files = [], missed = [];
+    toast('กำลังติดต่อคอม');
+    try { await ask('/hello', {}, 8000); } catch { return toast('ติดต่อคอมไม่ได้ เช็กว่าคอมเปิดอยู่ และ Tailscale เปิดทั้งสองเครื่อง'); }
+    for (const [i, id] of list.entries()) try { files.push(await grab(id, i + 1, list.length)); } catch (e) { console.warn(e); missed.push(id); }
+    const note = missed.length ? `โหลดไม่ได้ ${missed.length} ลิงก์ ลองอีกครั้ง หรือเปิดตัวช่วยบนคอมใหม่เพื่ออัปเดต` : '';
+    if (files.length) await addFiles(files, note); else toast(note);
+    $('links').value = missed.map(x => 'https://youtu.be/' + x).join('\n'); $('links').oninput();
+  });
+};
+const pcLabel = () => { $('pcState').textContent = saved.pc ? 'เชื่อมต่อคอมแล้ว' : 'เชื่อมต่อคอมที่ช่วยโหลด'; $('pc').value = saved.pc || ''; };
+$('pcSave').onclick = async () => {
+  const at = Lib.helper($('pc').value); if (!at) return toast('ที่อยู่ต้องลงท้ายด้วย .ts.net');
+  const old = saved.pc; saved.pc = at; $('pcSave').disabled = true;
+  try { if ((await ask('/hello', {}, 10000)).app !== 'talub') throw 0; keep({ pc: at }); $('pcBox').open = false; toast('เชื่อมต่อคอมแล้ว'); }
+  catch { saved.pc = old; toast('ติดต่อคอมไม่ได้ เช็กที่อยู่ และดูว่า Tailscale เปิดทั้งสองเครื่อง'); return; }
+  finally { $('pcSave').disabled = false; }
+  pcLabel();
+};
+pcLabel();
 
 // ---------- edit
 const EXT = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/flac': 'flac', 'audio/ogg': 'ogg', 'video/quicktime': 'mov', 'video/webm': 'webm' };

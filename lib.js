@@ -15,6 +15,11 @@ const Lib = {
     return `yt-dlp --no-playlist -f "ba[ext=m4a]/b[ext=mp4]" -o "${dir}%(title).150B [%(id)s].%(ext)s" ` +
       ids.map(i => `"https://www.youtube.com/watch?v=${i}"`).join(' ');
   },
+  // Address of the person's own computer on Tailscale. Plain http is accepted only for this same machine.
+  helper(text) {
+    text = text.trim(); let u; try { u = new URL(/^https?:/i.test(text) ? text : 'https://' + text); } catch { return null; }
+    return (u.protocol === 'https:' && u.hostname.endsWith('.ts.net')) || u.hostname === 'localhost' ? u.origin : null;
+  },
   title(file) {
     return file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\s*\[[\w-]{11}\]$/, '').normalize('NFC').trim() || 'ไม่มีชื่อ';
   },
