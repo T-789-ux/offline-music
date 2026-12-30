@@ -1,0 +1,58 @@
+'use strict';
+// Pure helpers, shared by the page and the tests.
+const Lib = {
+  // Accepts only real YouTube links and keeps only the 11-character id,
+  // so nothing else from the pasted text can reach the command line.
+  videoId(text) {
+    let u; try { u = new URL(/^https?:/i.test(text) ? text : 'https://' + text); } catch { return null; }
+    const h = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (h === 'youtu.be') id = u.pathname.split('/')[1];
+    else if (h === 'youtube.com') id = u.pathname === '/watch' ? u.searchParams.get('v') : (u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1];
+    return /^[\w-]{11}$/.test(id || '') ? id : null;
+  },
+  command(ids, dir) {
+    return `yt-dlp --no-playlist -f "ba[ext=m4a]/b[ext=mp4]" -o "${dir}%(title).150B [%(id)s].%(ext)s" ` +
+      ids.map(i => `"https://www.youtube.com/watch?v=${i}"`).join(' ');
+  },
+  title(file) {
+    return file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\s*\[[\w-]{11}\]$/, '').normalize('NFC').trim() || 'ไม่มีชื่อ';
+  },
+  time(s) {
+    if (!isFinite(s) || s < 0) s = 0;
+    s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+  },
+  // YouTube's m4a files are fragmented but also state the full length in the header.
+  // Safari can add the two and show double the length. Clearing the header value avoids that.
+  // Edits the buffer in place; returns the real length in seconds, or 0 when nothing was changed.
+  fixFragmented(buf) {
+    const v = new DataView(buf), edits = []; let real = 0, frag = false;
+    const walk = (at, end) => {
+      while (at + 8 <= end) {
+        let size = v.getUint32(at), head = 8;
+        const type = String.fromCharCode(v.getUint8(at + 4), v.getUint8(at + 5), v.getUint8(at + 6), v.getUint8(at + 7));
+        if (size === 1) { if (at + 16 > end) return; size = Number(v.getBigUint64(at + 8)); head = 16; }
+        if (size === 0) size = end - at;
+        if (size < head || at + size > end) return;
+        const b = at + head;
+        if (type === 'moov' || type === 'trak' || type === 'mdia') walk(b, at + size);
+        else if (type === 'mvex') frag = true;
+        else if (type === 'mvhd' || type === 'mdhd' || type === 'tkhd') {
+          const long = v.getUint8(b) === 1, tk = type === 'tkhd';
+          const scale = b + (long ? 20 : 12), dur = scale + (tk ? 8 : 4);
+          if (dur + (long ? 8 : 4) > at + size) return;
+          const d = long ? Number(v.getBigUint64(dur)) : v.getUint32(dur);
+          if (!tk && v.getUint32(scale)) real = Math.max(real, d / v.getUint32(scale));
+          edits.push([dur, long]);
+        }
+        at += size;
+      }
+    };
+    walk(0, buf.byteLength);
+    if (!frag || !real) return 0;
+    for (const [at, long] of edits) long ? v.setBigUint64(at, 0n) : v.setUint32(at, 0);
+    return real;
+  }
+};
+if (typeof module !== 'undefined') module.exports = Lib;
