@@ -61,8 +61,8 @@ input[type=range]{width:100%;height:2rem;accent-color:#d9482f;margin:0}
 .file{width:100%;position:relative}.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .file:focus-within{outline:3px solid #d9482f;outline-offset:2px}
 #adder p{margin:.5rem 0}.warn{color:var(--warn)}
-.wide{width:100%}.btns{display:flex;flex-wrap:wrap;gap:.6rem}summary{min-height:2.75rem;padding:.5rem 0;cursor:pointer}
-#ios p a{color:inherit}
+.wide{width:100%}#first li{margin-bottom:.6rem}#first ol{padding-left:1.25rem;margin:.25rem 0}#first .line-btn{margin-top:.4rem}summary{min-height:2.75rem;padding:.5rem 0;cursor:pointer}
+#ios li a{color:inherit}
 .danger{border:0;background:none;color:var(--warn);text-decoration:underline;min-height:2.75rem;padding:0;cursor:pointer}
 #toast{position:fixed;left:1rem;right:1rem;bottom:calc(6rem + env(safe-area-inset-bottom));margin:auto;max-width:30rem;background:var(--ink);color:var(--bg);padding:.75rem 1rem;border-radius:.4rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}
 #toast.show{opacity:1}

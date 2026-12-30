@@ -76,23 +76,28 @@
   <textarea id="links" rows="2" placeholder="วางลิงก์ บรรทัดละเพลง" aria-label="ลิงก์ YouTube" autocapitalize="off" spellcheck="false"></textarea>
   <p id="linkMsg" role="status"></p>
   <button id="go" class="solid wide" disabled>แปลงเป็น MP3</button>
+  <div id="ios">
+    <details id="first"><summary>ใช้ครั้งแรก ตั้งค่าก่อน</summary>
+      <ol>
+        <li><a href="https://apps.apple.com/app/a-shell-mini/id1543537943" target="_blank" rel="noopener">ติดตั้ง a-Shell mini จาก App Store</a> (ฟรี ใช้พื้นที่ราว 380 MB)</li>
+        <li>กดปุ่มนี้ แล้วรอจน a-Shell ทำงานเสร็จ<br><a id="setup" class="line-btn">ติดตั้งตัวโหลด</a></li>
+      </ol>
+      <p>ถ้าวันหลังโหลดไม่ได้ ให้กดติดตั้งตัวโหลดซ้ำเพื่ออัปเดต</p>
+    </details>
+    <a id="run" class="solid wide" aria-disabled="true">โหลดจากลิงก์</a>
+    <p id="then" hidden>โหลดเสร็จแล้ว กดปุ่มด้านล่าง ไฟล์อยู่ใน On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music</p>
+  </div>
+  <h3 id="fileH">จากไฟล์ในเครื่อง</h3>
+  <label class="solid file">เลือกวิดีโอหรือไฟล์เพลง<input id="files" type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm"></label>
+  <p>เลือกได้หลายไฟล์พร้อมกัน</p>
+  <label class="check"><input id="convert" type="checkbox"> แปลงเป็น MP3</label>
+  <p class="warn">เงื่อนไขของ YouTube ไม่อนุญาตให้ดาวน์โหลดนอกแอปของเขา ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น เช่น คลิปของคุณเองหรือเพลง Creative Commons</p>
   <details id="pcBox"><summary id="pcState">เชื่อมต่อคอมที่ช่วยโหลด</summary>
     <label for="pc">ที่อยู่ของคอมใน Tailscale</label>
     <input id="pc" type="text" inputmode="url" placeholder="https://ชื่อคอม.xxxx.ts.net" autocapitalize="off" autocomplete="off" spellcheck="false">
     <p><button id="pcSave" class="line-btn">เชื่อมต่อ</button></p>
   </details>
-  <details><summary>โหลดโดยไม่ใช้คอม</summary>
-    <div id="ios">
-      <p><a href="https://apps.apple.com/app/a-shell-mini/id1543537943" target="_blank" rel="noopener">ติดตั้ง a-Shell mini</a> (ฟรี ใช้พื้นที่ราว 380 MB) แล้วกดติดตั้งตัวโหลดหนึ่งครั้ง จากนั้นวางลิงก์ด้านบนแล้วกดโหลดด้วย a-Shell เสร็จแล้วกลับมาเลือกไฟล์จาก On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music</p>
-      <p class="btns"><a id="setup" class="line-btn">ติดตั้งตัวโหลด</a><a id="run" class="line-btn" aria-disabled="true">โหลดด้วย a-Shell</a></p>
-    </div>
-    <button id="copy" class="line-btn" disabled>คัดลอกคำสั่ง</button>
-  </details>
-  <p class="warn">เงื่อนไขของ YouTube ไม่อนุญาตให้ดาวน์โหลดนอกแอปของเขา ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น เช่น คลิปของคุณเองหรือเพลง Creative Commons</p>
-  <h3>จากไฟล์ในเครื่อง</h3>
-  <label class="solid file">เลือกวิดีโอหรือไฟล์เพลง<input id="files" type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm"></label>
-  <p>เลือกได้หลายไฟล์พร้อมกัน</p>
-  <label class="check"><input id="convert" type="checkbox"> แปลงเป็น MP3</label>
+  <button id="copy" class="line-btn" disabled>คัดลอกคำสั่ง</button>
 </dialog>
 
 <dialog id="editor" aria-labelledby="edH">

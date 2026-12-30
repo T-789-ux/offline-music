@@ -117,7 +117,9 @@ $('add').onclick = $('add2').onclick = () => $('adder').showModal();
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const ashell = c => 'ashell:' + encodeURIComponent(c);
 let command = '', ids = [];
-$('ios').hidden = !IOS; $('setup').href = ashell('pip install -U yt-dlp');
+$('setup').href = ashell('pip install -U yt-dlp');
+$('setup').addEventListener('click', () => keep({ ready: true })); $('first').open = !saved.ready;
+$('run').addEventListener('click', () => { $('then').hidden = false; $('first').open = false; });
 $('links').oninput = () => {
   const parts = $('links').value.split(/\s+/).filter(Boolean), wrong = parts.filter(p => !Lib.videoId(p)).length;
   ids = [...new Set(parts.map(Lib.videoId).filter(Boolean))]; $('go').disabled = adding || !ids.length;
@@ -161,7 +163,7 @@ $('go').onclick = () => {
     $('links').value = missed.map(x => 'https://youtu.be/' + x).join('\n'); $('links').oninput();
   });
 };
-const pcLabel = () => { $('pcState').textContent = saved.pc ? 'เชื่อมต่อคอมแล้ว' : 'เชื่อมต่อคอมที่ช่วยโหลด'; $('pc').value = saved.pc || ''; };
+const pcLabel = () => { const phone = IOS && !saved.pc; $('ios').hidden = !phone; $('go').hidden = phone;  $('pcState').textContent = saved.pc ? 'เชื่อมต่อคอมแล้ว' : 'เชื่อมต่อคอมที่ช่วยโหลด'; $('pc').value = saved.pc || ''; };
 $('pcSave').onclick = async () => {
   const at = Lib.helper($('pc').value); if (!at) return toast('ที่อยู่ต้องลงท้ายด้วย .ts.net');
   const old = saved.pc; saved.pc = at; $('pcSave').disabled = true;
