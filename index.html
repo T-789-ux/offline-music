@@ -17,6 +17,7 @@
 <svg hidden><symbol id="cover-tape" viewBox="0 0 48 48"><rect x="8" y="14" width="32" height="20" rx="2.500" fill="#fff" fill-opacity=".92"/><rect x="13" y="19" width="22" height="7" rx="3.500" fill="var(--deep)"/><circle cx="17" cy="22.500" r="2" fill="#fff"/><circle cx="31" cy="22.500" r="2" fill="#fff"/><path d="M16 34l1.500-4h13l1.500 4z" fill="var(--deep)"/></symbol></svg>
 <header>
   <h1><img src="icon-180.png" alt="" width="28" height="28">ตลับเพลง</h1>
+  <button id="move" class="icon" aria-label="ส่งและรับเพลงระหว่างเครื่อง"><svg viewBox="0 0 24 24"><path d="M8 3l5 5-1.400 1.400L9 6.800V16H7V6.800L4.400 9.400 3 8zM16 21l-5-5 1.400-1.400 2.600 2.600V8h2v9.200l2.600-2.600L21 16z"/></svg></button>
   <button id="add" class="solid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>เพิ่มเพลง</button>
 </header>
 <main>
@@ -143,9 +144,24 @@
   <button id="listDel" class="danger">ลบเพลย์ลิสต์นี้</button>
 </dialog>
 
+<dialog id="mover" aria-labelledby="moveH">
+  <button class="close" data-close>ปิด</button>
+  <h2 id="moveH">ย้ายเพลงระหว่างเครื่อง</h2>
+  <h3>ส่งไปเครื่องอื่น</h3>
+  <select id="what" class="wide" aria-label="สิ่งที่จะส่ง"></select>
+  <p id="whatInfo" role="status"></p>
+  <button id="prepare" class="solid wide">เตรียมไฟล์</button>
+  <button id="send" class="solid wide" hidden>ส่งไฟล์</button>
+  <p>ส่งด้วย AirDrop แชท หรือบันทึกลง iCloud Drive ก็ได้ ในไฟล์มีทั้งเพลง ปก และเพลย์ลิสต์</p>
+  <h3>รับจากเครื่องอื่น</h3>
+  <label class="solid file">เลือกไฟล์ที่ได้รับ<input id="receive" type="file" accept=".zip,application/zip"></label>
+  <p>เลือกไฟล์ .zip ได้เลย ไม่ต้องแตกไฟล์ก่อน เพลงที่มีอยู่แล้วจะไม่ซ้ำ</p>
+</dialog>
+
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio>
 <script src="lib.js"></script>
+<script src="zip.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

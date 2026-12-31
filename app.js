@@ -310,6 +310,77 @@ $('pcSave').onclick = async () => {
 };
 pcLabel();
 
+// ---------- moving songs between devices: one zip with the music, the covers and a talub.json that describes them
+const BIG = 1.5e9; let parcel = null;
+const safeName = t => t.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80);
+function chosen() { const v = $('what').value; return v === 'all' ? { name: 'ทุกเพลง', songs: order('all'), lists } : { name: listOf(v).name, songs: order(v), lists: [listOf(v)] }; }
+function parcelInfo() {
+  parcel = null; $('send').hidden = true; $('prepare').hidden = false;
+  const c = chosen(), n = c.songs.reduce((t, s) => t + s.size + (s.cover?.size || 0), 0), big = n > BIG;
+  $('prepare').disabled = !c.songs.length || big;
+  $('whatInfo').textContent = !c.songs.length ? 'ยังไม่มีเพลงให้ส่ง' : `${c.songs.length} เพลง ${Math.max(1, Math.round(n / 1e6))} MB` + (big ? ' ใหญ่เกินไปสำหรับไฟล์เดียว ให้แบ่งส่งทีละเพลย์ลิสต์' : '');
+}
+$('move').onclick = () => {
+  $('what').replaceChildren(make('option', { value: 'all', textContent: 'ทุกเพลงและทุกเพลย์ลิสต์' }), ...playlists().map(l => make('option', { value: l.id, textContent: 'เพลย์ลิสต์ ' + l.name })));
+  $('what').value = view; parcelInfo(); $('mover').showModal();
+};
+$('what').onchange = parcelInfo;
+$('prepare').onclick = () => busy(async () => {
+  const c = chosen(), entries = [], about = []; $('prepare').disabled = $('what').disabled = true;
+  try {
+    for (const [i, s] of c.songs.entries()) {
+      const blob = await blobOf(s.id); if (!blob) continue;
+      const { cover, ...rest } = s, name = String(i + 1).padStart(3, '0') + ' ' + safeName(s.title), file = `${name}.${EXT[blob.type] || 'm4a'}`;
+      entries.push({ name: file, blob }); if (cover) entries.push({ name: `covers/${name}.jpg`, blob: cover });
+      about.push({ ...rest, type: EXT[blob.type] ? blob.type : 'audio/mp4', file, cover: cover ? `covers/${name}.jpg` : undefined });
+    }
+    const json = JSON.stringify({ app: 'talub-pleng', version: 1, songs: about, lists: c.lists });
+    const zip = await Zip.pack([{ name: 'talub.json', blob: new Blob([json]) }, ...entries], (i, n) => toast(`กำลังเตรียมไฟล์ (${Math.round(i / n * 100)}%)`));
+    parcel = new File([zip], `ตลับเพลง ${safeName(c.name)}.zip`, { type: 'application/zip' });
+    $('prepare').hidden = true; $('send').hidden = false; toast('ไฟล์พร้อมแล้ว กดส่งไฟล์'); // a separate tap: iOS only shares straight after one
+  } catch (e) { console.error(e); toast('เตรียมไฟล์ไม่สำเร็จ ลองส่งทีละเพลย์ลิสต์'); }
+  finally { $('what').disabled = $('prepare').disabled = false; }
+});
+async function handOver(file) {
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('ส่งไม่สำเร็จ ลองอีกครั้ง'); } return; }
+  const a = make('a', { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('send').onclick = () => handOver(parcel);
+
+// The file may come from anyone, so every value is checked before it is stored.
+const text = (v, n) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null, ID = /^[0-9a-f-]{36}$/;
+async function receive(file) {
+  let files, d;
+  try { files = await Zip.open(file); d = JSON.parse(new TextDecoder().decode(await files.get('talub.json')())); if (d.app !== 'talub-pleng' || !Array.isArray(d.songs) || !Array.isArray(d.lists)) throw 0; }
+  catch { return toast('ไฟล์นี้ไม่ได้มาจากตลับเพลง หรือไฟล์เสียหาย'); }
+  if (d.version > 1) return toast('ไฟล์นี้มาจากแอปรุ่นใหม่กว่า ปิดแล้วเปิดแอปนี้ใหม่เพื่ออัปเดต');
+  navigator.storage?.persist?.().catch(() => {});
+  const ids = new Map(); let added = 0, dup = 0, bad = 0, full = false;
+  for (const [i, x] of d.songs.entries()) {
+    toast(`กำลังรับเพลงที่ ${i + 1} จาก ${d.songs.length}`);
+    const title = text(x?.title, 300), key = text(x?.key, 600);
+    if (!title || !key || !ID.test(x.id) || !EXT[x.type] || !files.has(x.file)) { bad++; continue; }
+    const have = songs.find(s => s.id === x.id || s.key === key); if (have) { ids.set(x.id, have.id); dup++; continue; }
+    try {
+      const blob = new Blob([await files.get(x.file)()], { type: x.type });
+      const s = { id: x.id, key, title, size: blob.size, type: x.type, duration: x.duration > 0 && x.duration < 1e6 ? x.duration : 0, added: x.added > 0 && x.added < 1e14 ? x.added : Date.now(), color: x.color >= 0 && Number.isInteger(x.color) ? x.color : 0 };
+      if (files.has(x.cover)) try { s.cover = new Blob([await files.get(x.cover)()], { type: 'image/jpeg' }); if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(x.tint)) s.tint = x.tint; } catch { delete s.cover; }
+      await tx('readwrite', (a, b) => { a.put(s); b.put(blob, s.id); });
+      songs.push(s); ids.set(x.id, s.id); added++;
+    } catch (e) { console.warn(e); if (e?.name === 'QuotaExceededError') { full = true; break; } bad++; }
+  }
+  let made = 0;
+  for (const l of d.lists) {
+    const own = l?.id === 'all', name = own ? '' : text(l?.name, 60); if (!Array.isArray(l?.songs) || (!own && (!name || !ID.test(l.id)))) continue;
+    const here = listOf(l.id), put = [...new Set(l.songs.map(x => ids.get(x)).filter(Boolean))]; if (own && !put.length) continue;
+    // A playlist that is already here keeps its order and name, and gains what it lacks.
+    if (await storeList(here ? { ...here, songs: [...here.songs, ...put.filter(x => !here.songs.includes(x))] } : { id: l.id, name, songs: put, added: l.added > 0 ? l.added : Date.now() }) && !own) made++;
+  }
+  follow(); draw(); $('mover').close();
+  toast([full && 'พื้นที่ในเครื่องไม่พอ', `รับแล้ว ${added} เพลง`, made && `${made} เพลย์ลิสต์`, dup && `มีอยู่แล้ว ${dup} เพลง`, bad && `รับไม่ได้ ${bad} เพลง`].filter(Boolean).join(' '));
+}
+$('receive').onchange = e => { const f = e.target.files[0]; if (f) busy(() => receive(f)).finally(() => e.target.value = ''); };
+
 // ---------- edit
 const EXT = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/flac': 'flac', 'audio/ogg': 'ogg', 'video/quicktime': 'mov', 'video/webm': 'webm' };
 let outgoing = null; // read when the dialog opens: iOS only shares straight after a tap
@@ -318,9 +389,7 @@ function edit(s) { editing = s; outgoing = null; $('export').disabled = true; bl
   edCover();
   $('inBoxes').replaceChildren(...playlists().map(l => tick1(l.name, l.songs.includes(s.id), on => setIn(l.id, s, on)))); $('editor').showModal(); }
 $('export').onclick = async () => {
-  const name = editing.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + '.' + (EXT[outgoing.type] || 'm4a'), file = new File([outgoing], name, { type: outgoing.type });
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); } return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  await handOver(new File([outgoing], `${safeName(editing.title)}.${EXT[outgoing.type] || 'm4a'}`, { type: outgoing.type }));
 };
 $('save').onclick = async () => {
   const t = $('name').value.trim(); if (!t) return $('name').focus();
