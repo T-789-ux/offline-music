@@ -617,6 +617,8 @@ $('repeat').onclick = () => { keep({ repeat: saved.repeat === 'one' ? 'all' : 'o
 if ('mediaSession' in navigator) for (const [k, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['previoustrack', prev], ['seekto', e => audio.currentTime = e.seekTime]]) try { navigator.mediaSession.setActionHandler(k, f); } catch {}
 
 // ---------- start up
+addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('keys'); });
+addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'));
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', placeToast));

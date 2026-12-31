@@ -9,7 +9,9 @@ h1,h2,h3{font-weight:700;line-height:1.35;letter-spacing:-.01em}
 button,input,select,textarea{font:inherit;color:inherit}
 button,a,label.file,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:active,.solid:active,.line-btn:active{opacity:.7}
-:focus-visible{outline:3px solid #7cb8ff;outline-offset:2px}
+/* No focus rings for touch. They appear, in white, only once Tab is pressed on a keyboard. */
+:focus{outline:none}.keys :focus-visible{outline:2px solid #fff;outline-offset:2px}
+input[type=text]:focus,input[type=search]:focus,textarea:focus{border-color:#ffffff66}
 header,main{max-width:40rem;margin:auto;padding:0 1rem}
 header{display:flex;justify-content:space-between;align-items:center;padding-top:.75rem;padding-bottom:.75rem}
 h1{font-size:1.3rem;margin:0;display:flex;align-items:center;gap:.6rem}h1 img{border-radius:.4rem}
@@ -105,7 +107,7 @@ input[type=range]::-moz-range-track{height:3px;background:#ffffff4d}input[type=r
 #shuffle[aria-pressed=true]{background:var(--fill)}#one{display:none}#repeat.once{background:var(--fill)}#repeat.once #one{display:block}
 .row{justify-content:flex-start;gap:.75rem;margin:1rem 0 1.5rem}
 .wide{width:100%}.file{position:relative}.solid.file{width:100%}.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
-.file:focus-within{outline:3px solid #7cb8ff;outline-offset:2px}
+.keys .file:focus-within{outline:2px solid #fff;outline-offset:2px}
 #adder p,#picker p,#mover p{margin:.5rem 0;color:var(--soft)}#adder .warn{color:var(--warn)}#ios li a:not(.line-btn){color:inherit}
 summary{min-height:2.75rem;padding:.5rem 0;cursor:pointer}
 #first li{margin-bottom:.6rem}#first ol{padding-left:1.25rem;margin:.25rem 0}#first .line-btn{margin-top:.4rem}

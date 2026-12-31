@@ -1,6 +1,6 @@
 // Keeps the app itself on the phone. Songs are in IndexedDB, not here.
 // Change the number whenever any file below changes.
-const NAME = 'talub-pleng-10';
+const NAME = 'talub-pleng-11';
 const FILES = ['./', 'style.css', 'lib.js', 'zip.js', 'app.js', 'mp3-worker.js', 'lame.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   await (await caches.open(NAME)).addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
