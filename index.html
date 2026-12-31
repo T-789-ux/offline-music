@@ -74,6 +74,7 @@
     <button id="more" class="icon" aria-label="ตัวเลือกของเพลงนี้"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
   </div>
   <div id="names"><h2 id="title"></h2></div>
+  <div id="pills"><div><button id="addTo" class="line-btn">เพิ่มลงเพลย์ลิสต์</button><button id="reCover" class="line-btn">เปลี่ยนปก</button></div></div>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งในเพลง">
   <div class="times"><span id="now">0:00</span><span id="total">0:00</span></div>
   <div class="controls">
@@ -84,7 +85,7 @@
     <button id="repeat" class="icon" aria-label="วนทั้งหมด"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4V7H7v4H5V5h12zM7 22l-4-4 4-4v3h10v-4h2v6H7z"/><path id="one" d="M11.200 9.500h1.800v5.500h-1.600v-3.800l-1.200.5V10.200z"/></svg></button>
   </div>
   <section id="queue" aria-labelledby="from">
-    <button id="stretch" aria-label="ขยายคิวเพลง" aria-expanded="false"><i></i></button>
+    <button id="stretch" aria-label="ขยายคิวเพลง" aria-expanded="false"><i></i><span id="peek"></span></button>
     <div id="queueHead"><h3 id="from"></h3><button id="keepQueue" class="icon" aria-label="บันทึกคิวเป็นเพลย์ลิสต์"><svg viewBox="0 0 24 24"><path d="M3 5h16v2H3zm0 5h16v2H3zm0 5h9v2H3zm14-1h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg></button></div>
     <div id="chips"></div>
     <ul id="queueList" class="songs"></ul>
@@ -137,7 +138,7 @@
 <dialog id="picker" aria-labelledby="pickH">
   <button class="close" data-close>เสร็จ</button>
   <h2 id="pickH"></h2>
-  <p>เพลงที่เลือกจะต่อท้ายตามลำดับที่กด</p>
+  <p id="pickNote"></p>
   <div id="pickBoxes"></div>
 </dialog>
 

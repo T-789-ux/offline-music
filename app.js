@@ -140,7 +140,7 @@ function drag(e, li, done = (from, to) => move(from, to).then(draw), cancel = dr
     to = rows.filter((r, i) => i !== from && (i < from ? mid[i] < at : mid[i] <= at)).length;
     rows.forEach((r, i) => { if (r !== li) r.style.transform = i > from && i <= to ? `translateY(${-h}px)` : i < from && i >= to ? `translateY(${h}px)` : ''; });
   };
-  const edge = () => { if (!live) return; const s = y < area.top + 50 ? -7 : y > area.bottom - 50 ? 7 : 0; if (s) { if (page) scrollBy(0, s); else box.scrollTop += s; place(); } requestAnimationFrame(edge); };
+  const edge = () => { if (!live) return; const s = y < area.top + 50 && y < e.clientY ? -7 : y > area.bottom - 50 && y > e.clientY ? 7 : 0; if (s) { if (page) scrollBy(0, s); else box.scrollTop += s; place(); } requestAnimationFrame(edge); };
   const onMove = v => { if (v.pointerId === e.pointerId) { y = v.clientY; place(); } };
   const end = v => {
     if (v.pointerId !== e.pointerId) return; live = false;
@@ -163,7 +163,7 @@ $('listSave').onclick = async () => {
   const name = $('listName').value.trim(); if (!name) return $('listName').focus();
   const fresh = !listing, l = fresh ? { id: crypto.randomUUID(), name, songs: preset || [], added: Date.now() } : { ...listOf(listing.id), name };
   if (!await storeList(l)) return;
-  $('lister').close(); if (preset) toast('บันทึกคิวเป็นเพลย์ลิสต์แล้ว'); else if (fresh) { show(l.id); if (songs.length) pick(); } else toast('บันทึกชื่อแล้ว');
+  $('lister').close(); if (preset) toast('สร้างเพลย์ลิสต์แล้ว'); else if (fresh) { show(l.id); if (songs.length) pick(); } else toast('บันทึกชื่อแล้ว');
 };
 $('listName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('listSave').click(); };
 $('listDel').onclick = async () => {
@@ -178,7 +178,7 @@ function tick1(text, on, change) {
 }
 const setIn = (id, s, on) => { const ids = listOf(id).songs.filter(x => x !== s.id); return putSongs(id, on ? [...ids, s.id] : ids); };
 function pick() {
-  const id = view, l = listOf(id); $('pickH').textContent = 'เลือกเพลงใส่ ' + l.name;
+  const id = view, l = listOf(id); $('pickH').textContent = 'เลือกเพลงใส่ ' + l.name; $('pickNote').textContent = 'เพลงที่เลือกจะต่อท้ายตามลำดับที่กด';
   $('pickBoxes').replaceChildren(...order('all').map(s => tick1(s.title, l.songs.includes(s.id), on => setIn(id, s, on)))); $('picker').showModal();
 }
 $('pick').onclick = () => songs.length ? pick() : $('adder').showModal();
@@ -487,13 +487,13 @@ function label() {
   const u = coverUrl(current), c = colour(current);
   $('miniCover').replaceChildren(cover(current)); $('player').style.setProperty('--c', c); $('player').style.setProperty('--deep', `color-mix(in srgb, ${c} 45%, #000)`);
   $('artImg').hidden = !u; $('cassette').style.display = u ? 'none' : ''; if (u) $('artImg').src = u; else $('artImg').removeAttribute('src');
-  drawQueue();
+  drawQueue(); if ($('player').open && !motionOn()) { geo = null; pose(posed); }
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: 'ตลับเพลง', artwork: [...(u ? [{ src: u, sizes: '800x800', type: 'image/jpeg' }] : []), { src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
 }
 function drawQueue(find) {
   if (!$('player').open || !current) return;
   const name = source === 'all' ? 'ทุกเพลง' : listOf(source)?.name, list = queue.map(song).filter(Boolean), box = $('queueList'), top = box.scrollTop;
-  $('from').textContent = name ? 'คิวจาก ' + name : 'คิวเพลง';
+  $('from').textContent = $('peek').textContent = name ? 'คิวจาก ' + name : 'คิวเพลง';
   $('chips').hidden = !playlists().length;
   $('chips').replaceChildren(...[{ id: 'all', name: 'ทุกเพลง' }, ...playlists()].filter(p => p.id === 'all' || p.songs.length).map(p => {
     const b = make('button', { textContent: p.name, onclick: () => { // the song goes on; what comes after it changes
@@ -508,7 +508,78 @@ function drawQueue(find) {
   }));
   box.scrollTop = top; const on = box.querySelector('.on'); if (find === true && on) box.scrollTop = on.offsetTop - 4;
 }
-$('stretch').onclick = () => { const tall = $('player').classList.toggle('tall'); $('stretch').setAttribute('aria-expanded', String(tall)); $('stretch').setAttribute('aria-label', tall ? 'ย่อคิวเพลง' : 'ขยายคิวเพลง'); };
+// ---------- the player slides between two poses that follow the finger:
+// 0 is the big square cover, 1 is the cover edge to edge with the queue below.
+let posed = 0, geo = null, motion = 0;
+const motionOn = () => posed > 0 && posed < 1;
+const mixed = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function measurePlayer() {
+  const W = $('player').clientWidth, H = $('player').clientHeight, high = id => $(id).offsetHeight, bar = $('bar').offsetTop + high('bar');
+  $('pills').style.height = ''; const pills = high('pills'), safe = parseFloat(getComputedStyle($('queueList')).paddingBottom) - 16;
+  const rest = bar + high('names') + pills + high('seek') + $('now').parentElement.offsetHeight + $('play').parentElement.offsetHeight + 8;
+  const up = H * (H < 700 ? .09 : .2), down = Math.max(up + 40, H - rest - 78 - safe), side = clamp(down - 14, 60, Math.min(W - 40, 520));
+  geo = { W, H, bar, pills, up, down, side };
+}
+function pose(t) {
+  if (!geo) measurePlayer(); posed = t; const { W, H, bar, pills, up, down, side } = geo, art = $('art').style, tape = $('cassette').style;
+  const top0 = bar + (down - 14 - side) / 2, w = mixed(side, W, t), h = mixed(side, H * .56, t);
+  art.left = mixed((W - side) / 2, 0, t) + 'px'; art.top = mixed(top0, 0, t) + 'px'; art.width = w + 'px'; art.height = h + 'px'; art.borderRadius = mixed(10, 0, t) + 'px';
+  art.maskImage = art.webkitMaskImage = t ? `linear-gradient(#000 ${mixed(100, 45, t)}%, rgba(0, 0, 0, ${1 - t}))` : 'none'; art.setProperty('--card', 1 - t);
+  $('artImg').style.objectPosition = `50% ${mixed(50, 30, t)}%`;
+  const tw = mixed(side * .76, Math.min(W * .6, H * .27, Math.max(0, bar + up - 24) * 1.6), t); tape.width = tw + 'px'; tape.top = mixed((side - tw / 1.6) / 2, Math.max(8, (bar + up - tw / 1.6) / 2), t) + 'px';
+  $('names').style.marginTop = mixed(down, up, t) + 'px'; $('pills').style.height = pills * (1 - t) + 'px'; $('pills').style.opacity = clamp(1 - 2 * t, 0, 1); $('pills').style.visibility = t > .5 ? 'hidden' : '';
+  const p = $('player'); p.style.setProperty('--q', clamp(2 * t - .8, 0, 1)); p.style.setProperty('--peek', clamp(1 - 2.500 * t, 0, 1)); p.classList.toggle('half', t > .4);
+}
+function glide(from, to, step, done) {
+  cancelAnimationFrame(motion); const t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 280;
+  const frame = now => { const k = ms ? clamp((now - t0) / ms, 0, 1) : 1; step(mixed(from, to, 1 - (1 - k) ** 3)); if (k < 1) motion = requestAnimationFrame(frame); else done?.(); };
+  frame(t0);
+}
+function settle(to) {
+  $('stretch').setAttribute('aria-expanded', String(!!to)); $('stretch').setAttribute('aria-label', to ? 'ย่อคิวเพลง' : 'ขยายคิวเพลง'); keep({ tall: !!to });
+  glide(posed, to, pose);
+}
+$('stretch').onclick = () => settle(posed > .5 ? 0 : 1);
+const sink = y => { $('player').style.transform = y ? `translateY(${y}px)` : ''; };
+$('player').addEventListener('close', () => { cancelAnimationFrame(motion); sink(0); });
+addEventListener('resize', () => { geo = null; if ($('player').open) { cancelAnimationFrame(motion); pose(Math.round(posed)); } });
+{
+  let g = null; const p = $('player');
+  p.addEventListener('touchstart', e => {
+    if (g || e.touches.length > 1 || e.target.closest('#seek, .grip, #toast')) { g = null; return; }
+    const t = e.touches[0]; g = { x: t.clientX, y: t.clientY, list: !!e.target.closest('#queueList'), on: false, trail: [] };
+  }, { passive: true });
+  const follow = (e, t) => { // the slide stays under the finger
+    const d = t.clientY - g.y; g.trail.push([e.timeStamp, t.clientY]); if (g.trail.length > 5) g.trail.shift();
+    pose(clamp(g.from - d / (geo.down - geo.up + geo.pills), 0, 1)); g.sink = g.from < .02 && d > 0 ? d : 0; sink(g.sink);
+  };
+  p.addEventListener('touchmove', e => {
+    if (!g) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.on) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      // The list scrolls by itself, except when it is at its top and pulled down.
+      if (Math.abs(dx) > Math.abs(dy) || (g.list && (dy < 0 || $('queueList').scrollTop > 0))) { g = null; return; }
+      cancelAnimationFrame(motion); if (!geo) measurePlayer(); Object.assign(g, { on: true, y: t.clientY, from: posed });
+    }
+    e.preventDefault(); follow(e, t);
+  }, { passive: false });
+  const end = e => {
+    if (!g?.on) { g = null; return; }
+    // A busy phone can skip the last move, so the lift-off point counts too.
+    const last = e.changedTouches[0]; if (e.type === 'touchend' && last && last.clientY !== g.trail.at(-1)[1]) follow(e, last);
+    const recent = g.trail.filter(x => e.timeStamp - x[0] < 150), a = recent[0] || [0, 0], b = recent.at(-1) || a, // speed at the end, not across an earlier pause
+      v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0, low = g.sink; g = null;
+    if (low) { if (e.type === 'touchend' && (low > 140 || v > .5)) glide(low, geo.H, sink, () => p.close()); else glide(low, 0, sink); return; }
+    settle(Math.abs(v) > .25 ? (v < 0 ? 1 : 0) : posed > .5 ? 1 : 0);
+  };
+  p.addEventListener('touchend', end); p.addEventListener('touchcancel', end);
+}
+$('addTo').onclick = () => {
+  const s = current; if (!s) return; if (!playlists().length) return editList(null, [s.id]);
+  $('pickH').textContent = 'เพิ่มลงเพลย์ลิสต์'; $('pickNote').textContent = s.title;
+  $('pickBoxes').replaceChildren(...playlists().map(l => tick1(l.name, l.songs.includes(s.id), on => setIn(l.id, s, on)))); $('picker').showModal();
+};
+$('reCover').onclick = () => { if (current) edit(current); };
 $('more').onclick = () => { if (current) edit(current); };
 $('keepQueue').onclick = () => editList(null, queue.filter(song));
 function state() {
@@ -536,7 +607,7 @@ audio.onplay = audio.onpause = () => { state(); if (current) keep({ at: audio.cu
 $('seek').oninput = () => { seeking = true; $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); $('now').textContent = Lib.time($('seek').value / 1000 * total()); };
 $('seek').onchange = () => { audio.currentTime = $('seek').value / 1000 * total(); seeking = false; };
 $('play').onclick = $('miniPlay').onclick = flip; $('next').onclick = $('miniNext').onclick = next; $('prev').onclick = prev;
-$('open').onclick = () => { $('player').showModal(); drawQueue(true); };
+$('open').onclick = () => { $('player').showModal(); drawQueue(true); geo = null; pose(saved.tall ? 1 : 0); $('stretch').setAttribute('aria-expanded', String(!!saved.tall)); };
 function modes() { $('shuffle').setAttribute('aria-pressed', String(!!saved.shuffle)); $('repeat').setAttribute('aria-label', saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'); $('repeat').classList.toggle('once', saved.repeat === 'one'); }
 $('shuffle').onclick = () => {
   keep({ shuffle: !saved.shuffle }); modes(); toast(saved.shuffle ? 'เปิดสุ่มเพลง' : 'ปิดสุ่มเพลง'); if (!current) return;
