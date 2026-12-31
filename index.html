@@ -21,9 +21,16 @@
 </header>
 <main>
   <p id="install" class="note" hidden></p>
+  <nav id="tabs" aria-label="เพลย์ลิสต์" hidden></nav>
+  <div id="listTools" hidden>
+    <button id="playList" class="solid">เล่นทั้งหมด</button>
+    <button id="pick" class="line-btn">เลือกเพลงใส่</button>
+    <button id="editList" class="line-btn">แก้ไข</button>
+  </div>
   <div id="tools" hidden>
     <input id="search" type="search" placeholder="ค้นหาเพลง" aria-label="ค้นหาเพลง" autocomplete="off">
-    <select id="sort" aria-label="เรียงตาม"><option value="new">เพิ่มล่าสุด</option><option value="name">ชื่อเพลง</option></select>
+    <select id="sort" aria-label="เรียงตาม"><option value="new">เพิ่มล่าสุด</option><option value="name">ชื่อเพลง</option><option value="own">จัดเอง</option></select>
+    <button id="arrange" class="line-btn" aria-pressed="false">จัดลำดับ</button>
   </div>
   <ul id="list"></ul>
   <section id="empty" hidden>
@@ -105,8 +112,25 @@
   <label for="name">ชื่อเพลง</label>
   <input id="name" type="text" autocomplete="off">
   <div class="row"><button id="save" class="solid">บันทึกชื่อ</button><button data-close class="line-btn">ยกเลิก</button></div>
+  <button id="playNext" class="line-btn">เล่นเป็นเพลงถัดไป</button>
+  <fieldset id="inLists"><legend>อยู่ในเพลย์ลิสต์</legend><div id="inBoxes"></div></fieldset>
   <button id="export" class="line-btn">บันทึกไฟล์ออกจากแอป</button><br>
   <button id="del" class="danger">ลบเพลงนี้ออกจากแอป</button>
+</dialog>
+
+<dialog id="picker" aria-labelledby="pickH">
+  <button class="close" data-close>เสร็จ</button>
+  <h2 id="pickH"></h2>
+  <p>เพลงที่เลือกจะต่อท้ายตามลำดับที่กด</p>
+  <div id="pickBoxes"></div>
+</dialog>
+
+<dialog id="lister" aria-labelledby="listH">
+  <h2 id="listH"></h2>
+  <label for="listName">ชื่อเพลย์ลิสต์</label>
+  <input id="listName" type="text" autocomplete="off" maxlength="60">
+  <div class="row"><button id="listSave" class="solid">บันทึก</button><button data-close class="line-btn">ยกเลิก</button></div>
+  <button id="listDel" class="danger">ลบเพลย์ลิสต์นี้</button>
 </dialog>
 
 <div id="toast" role="status"></div>

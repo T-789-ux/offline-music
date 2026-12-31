@@ -2,20 +2,25 @@
 const $ = id => document.getElementById(id), audio = $('audio');
 const COLORS = ['#e3a92b', '#8fcdb4', '#ef9a86', '#9cc3e6', '#efb3c4', '#c9d46a'];
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
-let songs = [], queue = [], current = null, url = null, ahead = null, editing = null, seeking = false, wanted = 0;
+let songs = [], lists = [], view = 'all', arranging = false, queue = [], source = 'all', anchor = null, upNext = [], current = null, url = null, ahead = null, editing = null, seeking = false, wanted = 0;
 let saved = {}; try { saved = JSON.parse(localStorage.getItem('talub') || '{}'); } catch {}
 const keep = o => { Object.assign(saved, o); try { localStorage.setItem('talub', JSON.stringify(saved)); } catch {} };
 
 // ---------- storage: song details and audio live in separate stores, so the list opens fast
 const opened = new Promise((ok, no) => {
-  const r = indexedDB.open('talub-pleng', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('songs', { keyPath: 'id' }); r.result.createObjectStore('audio'); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  const r = indexedDB.open('talub-pleng', 2);
+  r.onupgradeneeded = e => {
+    const db = r.result;
+    if (e.oldVersion < 1) { db.createObjectStore('songs', { keyPath: 'id' }); db.createObjectStore('audio'); }
+    if (e.oldVersion < 2) db.createObjectStore('lists', { keyPath: 'id' }); // { id, name, songs: [song ids in playing order], added }
+  };
+  r.onblocked = () => toast('ปิดหน้าต่างอื่นของแอปนี้ก่อน แล้วเปิดใหม่');
+  r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = () => no(r.error);
 });
 async function tx(mode, work) {
   const db = await opened;
   return new Promise((ok, no) => {
-    const t = db.transaction(['songs', 'audio'], mode), r = work(t.objectStore('songs'), t.objectStore('audio'));
+    const t = db.transaction(['songs', 'audio', 'lists'], mode), r = work(t.objectStore('songs'), t.objectStore('audio'), t.objectStore('lists'));
     t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error || new Error('storage'));
   });
 }
@@ -27,27 +32,119 @@ const placeToast = () => { const host = [...document.querySelectorAll('dialog[op
 function toast(text) { placeToast(); $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4500); }
 
 // ---------- list
-function shown() {
-  const q = $('search').value.trim().toLowerCase();
-  const l = songs.filter(s => s.title.toLowerCase().includes(q));
-  return $('sort').value === 'name' ? l.sort((a, b) => a.title.localeCompare(b.title, 'th')) : l.sort((a, b) => b.added - a.added);
+// A view is 'all' or a playlist id. The hand-made order of 'all' is stored like a playlist, under the id 'all'.
+const listOf = id => lists.find(l => l.id === id), playlists = () => lists.filter(l => l.id !== 'all').sort((a, b) => a.added - b.added);
+function order(v) {
+  if (v !== 'all') return (listOf(v)?.songs || []).map(song).filter(Boolean);
+  const how = $('sort').value, newest = [...songs].sort((a, b) => b.added - a.added);
+  if (how === 'name') return newest.sort((a, b) => a.title.localeCompare(b.title, 'th'));
+  if (how !== 'own') return newest;
+  const own = (listOf('all')?.songs || []).map(song).filter(Boolean), had = new Set(own);
+  return [...own, ...newest.reverse().filter(s => !had.has(s))];
 }
+function shown() { const q = $('search').value.trim().toLowerCase(); return order(view).filter(s => s.title.toLowerCase().includes(q)); }
+async function storeList(l) {
+  try { await tx('readwrite', (a, b, c) => { c.put(l); }); } catch (e) { console.error(e); toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); return false; }
+  lists = [...lists.filter(x => x.id !== l.id), l]; follow(); draw(); return true;
+}
+const putSongs = (id, ids) => storeList({ ...(listOf(id) || { id, name: '', added: 0 }), songs: ids });
+function show(v) { view = v; arranging = false; $('search').value = ''; keep({ view: v }); draw(); }
+function make(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
 function draw() {
-  const l = shown();
-  $('tools').hidden = !songs.length; $('empty').hidden = !!songs.length;
-  $('list').replaceChildren(...l.map(s => {
-    const li = document.createElement('li'), t = document.createElement('button'), b = document.createElement('b'), d = document.createElement('span'), m = document.createElement('button');
-    li.style.setProperty('--c', COLORS[s.color % COLORS.length]);
-    li.className = s.id === current?.id ? 'on' : ''; if (li.className) t.setAttribute('aria-current', 'true');
-    t.className = 't'; b.textContent = s.title; d.textContent = s.duration ? Lib.time(s.duration) : '';
-    t.append(b, d); t.onclick = () => { queue = shown().map(x => x.id); if (saved.shuffle) mix(s.id); start(s); };
-    m.className = 'm'; m.textContent = '⋯'; m.setAttribute('aria-label', 'แก้ไข ' + s.title); m.onclick = () => edit(s);
-    li.append(t, m); return li;
+  if (view !== 'all' && !listOf(view)) view = 'all';
+  const all = view === 'all', full = order(view), l = shown(), filtering = l.length !== full.length;
+  if (full.length < 2 || filtering) arranging = false;
+  $('tabs').hidden = !songs.length && !playlists().length;
+  $('tabs').replaceChildren(...[{ id: 'all', name: 'ทุกเพลง' }, ...playlists()].map(p => {
+    const b = make('button', { textContent: p.name, onclick: () => show(p.id) }); if (p.id === view) b.setAttribute('aria-current', 'true'); return b;
+  }), make('button', { textContent: '+ เพลย์ลิสต์ใหม่', onclick: () => editList(null) }));
+  $('listTools').hidden = all; $('playList').disabled = !full.length;
+  $('tools').hidden = !full.length; $('sort').hidden = !all; $('empty').hidden = !!songs.length || !all;
+  $('arrange').disabled = full.length < 2 || filtering; $('arrange').textContent = arranging ? 'จัดเสร็จแล้ว' : 'จัดลำดับ'; $('arrange').setAttribute('aria-pressed', String(arranging));
+  $('list').replaceChildren(...l.map((s, i) => {
+    const li = make('li', { className: s.id === current?.id ? 'on' : '' }), t = make('button', { className: 't' }, make('b', { textContent: s.title }), make('span', { textContent: s.duration ? Lib.time(s.duration) : '' }));
+    li.dataset.id = s.id; li.style.setProperty('--c', COLORS[s.color % COLORS.length]); if (li.className) t.setAttribute('aria-current', 'true');
+    t.onclick = () => playFrom(view, s);
+    if (!arranging) { const m = make('button', { className: 'm', textContent: '⋯', onclick: () => edit(s) }); m.setAttribute('aria-label', 'ตัวเลือกของ ' + s.title); li.append(t, m); return li; }
+    const step = (n, mark, word) => { const b = make('button', { className: 'mv', textContent: mark, disabled: !l[i + n], onclick: () => move(i, i + n) }); b.dataset.dir = n; b.setAttribute('aria-label', `เลื่อน ${s.title} ${word}`); return b; };
+    const g = make('span', { className: 'grip', textContent: '≡', onpointerdown: e => drag(e, li) }); g.setAttribute('aria-hidden', 'true');
+    li.append(step(-1, '▲', 'ขึ้น'), step(1, '▼', 'ลง'), t, g); return li;
   }));
-  if (songs.length && !l.length) { const li = document.createElement('p'); li.textContent = 'ไม่พบเพลงที่ค้นหา'; $('list').append(li); }
-  const mb = songs.reduce((n, s) => n + s.size, 0) / 1e6;
-  $('space').textContent = songs.length ? `${songs.length} เพลง ใช้พื้นที่ ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB` : '';
+  if (full.length && !l.length) $('list').append(make('li', { className: 'none', textContent: 'ไม่พบเพลงที่ค้นหา' }));
+  if (!all && !full.length) $('list').append(make('li', { className: 'none', textContent: songs.length ? 'ยังไม่มีเพลงในเพลย์ลิสต์นี้ กด "เลือกเพลงใส่"' : 'เพิ่มเพลงเข้าแอปก่อน แล้วค่อยเลือกใส่เพลย์ลิสต์' }));
+  const mb = full.reduce((n, s) => n + s.size, 0) / 1e6;
+  $('space').textContent = full.length ? `${full.length} เพลง ใช้พื้นที่ ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB` : '';
 }
+
+// ---------- order by hand
+async function move(from, to) {
+  const ids = order(view).map(s => s.id), [x] = ids.splice(from, 1); ids.splice(to, 0, x);
+  const dir = to < from ? -1 : 1;
+  if (await putSongs(view, ids)) { const row = $('list').children[to]; (row?.querySelector(`[data-dir="${dir}"]:enabled`) || row?.querySelector('.mv:enabled'))?.focus(); }
+}
+$('arrange').onclick = async () => {
+  if (!arranging && view === 'all' && $('sort').value !== 'own') { // start from the order on screen
+    const ids = order('all').map(s => s.id); $('sort').value = 'own';
+    if (!await putSongs('all', ids)) { $('sort').value = saved.sort || 'new'; return draw(); }
+    keep({ sort: 'own' });
+  }
+  arranging = !arranging; draw();
+};
+// Rows only shift while dragging and the list is rebuilt on release: taking the touched row out of the page would end the touch.
+function drag(e, li) {
+  if (e.button) return; e.preventDefault();
+  const rows = [...$('list').children], from = rows.indexOf(li), mid = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 + scrollY; });
+  const h = li.getBoundingClientRect().height + 3, y0 = e.clientY + scrollY; let y = e.clientY, to = from, live = true;
+  $('list').classList.add('moving'); li.classList.add('drag');
+  const place = () => {
+    const d = y + scrollY - y0, at = mid[from] + d;
+    li.style.transform = `translateY(${d}px)`;
+    to = rows.filter((r, i) => i !== from && (i < from ? mid[i] < at : mid[i] <= at)).length;
+    rows.forEach((r, i) => { if (r !== li) r.style.transform = i > from && i <= to ? `translateY(${-h}px)` : i < from && i >= to ? `translateY(${h}px)` : ''; });
+  };
+  const edge = () => { if (!live) return; const s = y < 90 ? -8 : y > innerHeight - 130 ? 8 : 0; if (s) { scrollBy(0, s); place(); } requestAnimationFrame(edge); };
+  const onMove = v => { if (v.pointerId === e.pointerId) { y = v.clientY; place(); } };
+  const end = v => {
+    if (v.pointerId !== e.pointerId) return; live = false;
+    document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+    $('list').classList.remove('moving');
+    if (v.type === 'pointerup' && to !== from) move(from, to).then(draw); else draw();
+  };
+  document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  requestAnimationFrame(edge);
+}
+
+// ---------- playlists
+let listing = null;
+function editList(l) {
+  listing = l; $('listH').textContent = l ? 'แก้ไขเพลย์ลิสต์' : 'เพลย์ลิสต์ใหม่'; $('listName').value = l?.name || '';
+  $('listDel').hidden = !l; $('listDel').textContent = 'ลบเพลย์ลิสต์นี้'; delete $('listDel').dataset.sure; $('lister').showModal(); if (!l) $('listName').focus();
+}
+$('editList').onclick = () => editList(listOf(view));
+$('listSave').onclick = async () => {
+  const name = $('listName').value.trim(); if (!name) return $('listName').focus();
+  const fresh = !listing, l = fresh ? { id: crypto.randomUUID(), name, songs: [], added: Date.now() } : { ...listOf(listing.id), name };
+  if (!await storeList(l)) return;
+  $('lister').close(); if (fresh) { show(l.id); if (songs.length) pick(); } else toast('บันทึกชื่อแล้ว');
+};
+$('listName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('listSave').click(); };
+$('listDel').onclick = async () => {
+  if (!$('listDel').dataset.sure) { $('listDel').dataset.sure = 1; $('listDel').textContent = 'กดอีกครั้งเพื่อลบ (เพลงยังอยู่ในแอป)'; return; }
+  const id = listing.id; try { await tx('readwrite', (a, b, c) => { c.delete(id); }); } catch { return toast('ลบไม่สำเร็จ ลองอีกครั้ง'); }
+  lists = lists.filter(l => l.id !== id); if (source === id) source = null; // what is playing carries on in its order
+  $('lister').close(); show('all'); toast('ลบเพลย์ลิสต์แล้ว');
+};
+function tick1(text, on, change) {
+  const i = make('input', { type: 'checkbox', checked: on }); i.onchange = async () => { i.disabled = true; if (!await change(i.checked)) i.checked = !i.checked; i.disabled = false; };
+  return make('label', { className: 'box' }, i, text);
+}
+const setIn = (id, s, on) => { const ids = listOf(id).songs.filter(x => x !== s.id); return putSongs(id, on ? [...ids, s.id] : ids); };
+function pick() {
+  const id = view, l = listOf(id); $('pickH').textContent = 'เลือกเพลงใส่ ' + l.name;
+  $('pickBoxes').replaceChildren(...order('all').map(s => tick1(s.title, l.songs.includes(s.id), on => setIn(id, s, on)))); $('picker').showModal();
+}
+$('pick').onclick = () => songs.length ? pick() : $('adder').showModal();
+$('playList').onclick = () => { const l = order(view); if (l.length) playFrom(view, saved.shuffle ? l[Math.floor(Math.random() * l.length)] : l[0]); };
 
 // ---------- adding files
 function measure(blob) {
@@ -75,12 +172,12 @@ async function toMp3(buf, progress) {
 }
 let adding = false;
 async function addFiles(files, missed = '') {
-  let added = 0, dup = 0, kept = 0; const bad = [];
+  let added = 0, dup = 0, kept = 0; const into = view, got = []; const bad = [];
   navigator.storage?.persist?.().catch(() => {});
   for (const [i, f] of files.entries()) {
     toast(`กำลังเพิ่ม ${i + 1} จาก ${files.length}`);
     const key = f.name.normalize('NFC') + '|' + f.size;
-    if (songs.some(s => s.key === key)) { dup++; continue; }
+    const have = songs.find(s => s.key === key); if (have) { dup++; got.push(have.id); continue; }
     try {
       const ext = f.name.split('.').pop().toLowerCase(), buf = await f.arrayBuffer();
       const real = /^(m4a|mp4)$/.test(ext) ? Lib.fixFragmented(buf) : 0;
@@ -93,14 +190,17 @@ async function addFiles(files, missed = '') {
       if (info.bad && !mp3) { bad.push(f.name); continue; }
       const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: blob.size, type: blob.type, duration: length, added: Date.now() + i, color: songs.length };
       await tx('readwrite', (a, b) => { a.put(s); b.put(blob, s.id); });
-      songs.push(s); added++; draw();
+      songs.push(s); got.push(s.id); added++; draw();
     } catch (e) {
       console.error(e);
       if (e?.name === 'QuotaExceededError') { toast(`พื้นที่ในเครื่องไม่พอ เพิ่มได้ ${added} เพลง ลบเพลงเก่าแล้วลองอีกครั้ง`); return; }
       bad.push(f.name);
     }
   }
-  if (added) $('adder').close();
+  const l = into !== 'all' && listOf(into), extra = l ? got.filter(x => !l.songs.includes(x)) : [];
+  if (extra.length) await putSongs(into, [...l.songs, ...extra]);
+  follow();
+  if (added || extra.length) $('adder').close();
   toast([added && `เพิ่มแล้ว ${added} เพลง`, dup && `มีอยู่แล้ว ${dup} เพลง`, kept && `แปลงเป็น MP3 ไม่ได้ ${kept} เพลง จึงเก็บไฟล์เดิมไว้`, bad.length && `เครื่องนี้เปิดไม่ได้: ${bad.join(', ')}`, missed].filter(Boolean).join(' '));
   if (current) prepare();
 }
@@ -177,7 +277,9 @@ pcLabel();
 // ---------- edit
 const EXT = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/flac': 'flac', 'audio/ogg': 'ogg', 'video/quicktime': 'mov', 'video/webm': 'webm' };
 let outgoing = null; // read when the dialog opens: iOS only shares straight after a tap
-function edit(s) { editing = s; outgoing = null; $('export').disabled = true; blobOf(s.id).then(b => { if (editing === s && b) { outgoing = b; $('export').disabled = false; } }).catch(() => {}); $('name').value = s.title; $('del').textContent = 'ลบเพลงนี้ออกจากแอป'; delete $('del').dataset.sure; $('editor').showModal(); }
+function edit(s) { editing = s; outgoing = null; $('export').disabled = true; blobOf(s.id).then(b => { if (editing === s && b) { outgoing = b; $('export').disabled = false; } }).catch(() => {}); $('name').value = s.title; $('del').textContent = 'ลบเพลงนี้ออกจากแอป'; delete $('del').dataset.sure;
+  $('playNext').disabled = !current || current.id === s.id; $('inLists').hidden = !playlists().length;
+  $('inBoxes').replaceChildren(...playlists().map(l => tick1(l.name, l.songs.includes(s.id), on => setIn(l.id, s, on)))); $('editor').showModal(); }
 $('export').onclick = async () => {
   const name = editing.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + '.' + (EXT[outgoing.type] || 'm4a'), file = new File([outgoing], name, { type: outgoing.type });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); } return; }
@@ -188,11 +290,13 @@ $('save').onclick = async () => {
   try { const s = { ...editing, title: t }; await tx('readwrite', a => a.put(s)); editing.title = t; } catch { return toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
   $('editor').close(); draw(); label(); toast('บันทึกชื่อแล้ว');
 };
+$('playNext').onclick = () => { upNext = [editing.id, ...upNext.filter(x => x !== editing.id)]; prepare(); $('editor').close(); toast('จะเล่นเพลงนี้เป็นเพลงถัดไป'); };
 $('del').onclick = async () => {
   if (!$('del').dataset.sure) { $('del').dataset.sure = 1; $('del').textContent = 'กดอีกครั้งเพื่อยืนยันการลบ'; return; }
   const id = editing.id;
-  try { await tx('readwrite', (a, b) => { a.delete(id); b.delete(id); }); } catch { return toast('ลบไม่สำเร็จ ลองอีกครั้ง'); }
-  songs = songs.filter(s => s.id !== id); queue = queue.filter(x => x !== id);
+  const less = lists.filter(l => l.songs.includes(id)).map(l => ({ ...l, songs: l.songs.filter(x => x !== id) }));
+  try { await tx('readwrite', (a, b, c) => { a.delete(id); b.delete(id); less.forEach(l => c.put(l)); }); } catch { return toast('ลบไม่สำเร็จ ลองอีกครั้ง'); }
+  lists = lists.map(l => less.find(x => x.id === l.id) || l); songs = songs.filter(s => s.id !== id); upNext = upNext.filter(x => x !== id); requeue(queue.filter(x => x !== id));
   if (current?.id === id) { wanted++; audio.pause(); audio.removeAttribute('src'); current = null; $('mini').hidden = true; if (url) URL.revokeObjectURL(url); url = null; if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; }
   else if (current) prepare();
   $('editor').close(); draw(); toast('ลบเพลงแล้ว');
@@ -201,8 +305,28 @@ $('del').onclick = async () => {
 // ---------- player
 const song = id => songs.find(s => s.id === id);
 const total = () => current?.duration || (isFinite(audio.duration) ? audio.duration : 0);
-function mix(first) { for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; } queue = [first, ...queue.filter(x => x !== first)]; }
-function neighbour(step) { if (!queue.length || !current) return null; const i = queue.indexOf(current.id); return song(queue[(i + step + queue.length) % queue.length]); }
+function mix(first) { for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; } if (queue.includes(first)) queue = [first, ...queue.filter(x => x !== first)]; }
+// The queue follows the playlist it was started from. A song asked for with "play next" is a detour:
+// the anchor stays on the last song from the queue, so playing resumes where it left off.
+function requeue(ids) {
+  if (anchor && !ids.includes(anchor)) { let i = queue.indexOf(anchor); while (i >= 0 && !ids.includes(queue[i])) i--; anchor = queue[i] || null; }
+  queue = ids; if (current) prepare();
+}
+function follow() { // after a change of order or contents
+  if (!source || (source !== 'all' && !listOf(source))) return;
+  const ids = order(source).map(s => s.id);
+  if (!saved.shuffle) return requeue(ids);
+  const was = new Set(queue); requeue([...queue.filter(x => ids.includes(x)), ...ids.filter(x => !was.has(x))]);
+}
+function playFrom(v, s) { source = v; keep({ source: v }); upNext = []; queue = order(v).map(x => x.id); if (saved.shuffle) mix(s.id); anchor = s.id; start(s); prepare(); }
+function neighbour(step) {
+  if (!current) return null;
+  if (step > 0 && upNext.length) return song(upNext[0]);
+  if (step < 0 && anchor !== current.id && song(anchor)) return song(anchor); // back from a detour
+  if (!queue.length) return null;
+  const i = queue.indexOf(anchor); return song(queue[i < 0 ? (step > 0 ? 0 : queue.length - 1) : (i + step + queue.length) % queue.length]);
+}
+function go(step) { const s = neighbour(step); if (!s) return; if (step > 0 && upNext[0] === s.id) upNext.shift(); else anchor = s.id; start(s); }
 // The next song is read from storage early. When the phone is locked, the change of song
 // must happen at once inside the "ended" event or iOS stops the sound.
 async function prepare() {
@@ -229,8 +353,8 @@ async function start(s, play = true, at = 0) {
   if (!b) return toast('ไม่พบไฟล์เพลงนี้ ลบแล้วเพิ่มใหม่อีกครั้ง');
   use(s, URL.createObjectURL(b), play, at);
 }
-const next = () => start(neighbour(1));
-const prev = () => audio.currentTime > 4 ? (audio.currentTime = 0) : start(neighbour(-1));
+const next = () => go(1);
+const prev = () => audio.currentTime > 4 ? (audio.currentTime = 0) : go(-1);
 const flip = () => audio.paused ? audio.play().catch(() => {}) : audio.pause();
 let finishing = false;
 function finish() {
@@ -270,7 +394,10 @@ $('seek').onchange = () => { audio.currentTime = $('seek').value / 1000 * total(
 $('play').onclick = $('miniPlay').onclick = flip; $('next').onclick = $('miniNext').onclick = next; $('prev').onclick = prev;
 $('open').onclick = () => $('player').showModal();
 function modes() { $('shuffle').setAttribute('aria-pressed', String(!!saved.shuffle)); $('repeat').textContent = saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'; }
-$('shuffle').onclick = () => { keep({ shuffle: !saved.shuffle }); if (current) { queue = shown().map(s => s.id); if (!queue.includes(current.id)) queue.unshift(current.id); if (saved.shuffle) mix(current.id); prepare(); } modes(); };
+$('shuffle').onclick = () => {
+  keep({ shuffle: !saved.shuffle }); modes(); if (!current) return;
+  if (saved.shuffle) { const at = anchor || current.id; mix(at); anchor = at; prepare(); } else follow();
+};
 $('repeat').onclick = () => { keep({ repeat: saved.repeat === 'one' ? 'all' : 'one' }); modes(); };
 if ('mediaSession' in navigator) for (const [k, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['previoustrack', prev], ['seekto', e => audio.currentTime = e.seekTime]]) try { navigator.mediaSession.setActionHandler(k, f); } catch {}
 
@@ -278,7 +405,7 @@ if ('mediaSession' in navigator) for (const [k, f] of [['play', () => audio.play
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', placeToast));
-$('search').oninput = draw; $('sort').value = saved.sort || 'new'; $('sort').onchange = () => { keep({ sort: $('sort').value }); draw(); };
+$('search').oninput = draw; $('sort').value = saved.sort || 'new'; $('sort').onchange = () => { arranging = false; keep({ sort: $('sort').value }); follow(); draw(); };
 if (!(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) {
   $('install').hidden = false;
   $('install').textContent = IOS ? 'ติดตั้งก่อนเพิ่มเพลง: ใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" จากนั้นเปิดจากไอคอนบนหน้าจอโฮม' : 'ติดตั้งก่อนเพิ่มเพลง: เปิดเมนูของเบราว์เซอร์ แล้วเลือก "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"';
@@ -286,7 +413,8 @@ if (!(navigator.standalone || matchMedia('(display-mode: standalone)').matches))
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
 modes(); state();
 (async () => {
-  try { songs = await tx('readonly', a => a.getAll()); } catch (e) { console.error(e); toast('เปิดที่เก็บเพลงไม่ได้ ปิดโหมดส่วนตัวแล้วเปิดแอปใหม่'); }
-  draw(); queue = shown().map(s => s.id);
-  const s = song(saved.last); if (s && !current) { if (saved.shuffle) mix(s.id); start(s, false, saved.at || 0); }
+  try { songs = await tx('readonly', a => a.getAll()); lists = await tx('readonly', (a, b, c) => c.getAll()); } catch (e) { console.error(e); toast('เปิดที่เก็บเพลงไม่ได้ ปิดโหมดส่วนตัวแล้วเปิดแอปใหม่'); }
+  view = listOf(saved.view) ? saved.view : 'all'; source = listOf(saved.source) ? saved.source : 'all'; draw();
+  queue = order(source).map(s => s.id);
+  const s = song(saved.last); if (s && !current) { if (saved.shuffle) mix(s.id); anchor = queue.includes(s.id) ? s.id : null; start(s, false, saved.at || 0); }
 })();

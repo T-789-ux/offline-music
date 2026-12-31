@@ -16,8 +16,8 @@ h1{font-size:1.75rem;margin:0}
 .line-btn{display:inline-block;background:none;border:1.5px solid var(--ink);color:var(--ink);border-radius:.4rem;padding:.5rem 1rem;min-height:2.75rem;cursor:pointer;text-decoration:none}
 [aria-disabled=true],:disabled{opacity:.45;pointer-events:none}
 .note{background:var(--panel);padding:.75rem 1rem;border-radius:.4rem;margin:0 0 1rem}
-#tools{display:flex;gap:.5rem;margin-bottom:.9rem}
-#tools input{flex:1;min-width:0}
+#tools{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.9rem}
+#tools input{flex:1 1 11rem;min-width:0}#tools select{flex:1;min-width:0}
 input[type=search],input[type=text],select,textarea{background:var(--panel);border:1.5px solid var(--edge);border-radius:.4rem;padding:.5rem .75rem;min-height:2.75rem}
 textarea,input[type=text]{width:100%}
 /* tracks are cassette spines stacked on a shelf */
@@ -68,3 +68,15 @@ input[type=range]{width:100%;height:2rem;accent-color:#d9482f;margin:0}
 #toast.show{opacity:1}
 .check{display:flex;align-items:center;gap:.6rem;min-height:2.75rem}.check input{width:1.35rem;height:1.35rem;accent-color:#d9482f}
 #export{margin-bottom:.75rem}
+#tabs{display:flex;gap:.5rem;overflow-x:auto;margin:0 -1rem .9rem;padding:.2rem 1rem;scrollbar-width:none}
+#tabs button{flex:none;max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:2.75rem;padding:.4rem 1rem;border:1.5px solid var(--edge);border-radius:2rem;background:none;cursor:pointer}
+#tabs [aria-current]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#listTools{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.9rem}
+#arrange[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#list .mv,#list .grip{width:2.6rem;border:0;background:none;color:#e2f0ee;cursor:pointer;padding:0;font-size:1rem}
+#list .grip{display:grid;place-items:center;touch-action:none;cursor:grab;font-size:1.3rem;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#list.moving li{transition:transform .15s}#list li.drag{transition:none!important;position:relative;z-index:1;box-shadow:0 .4rem 1rem #06212a80}
+fieldset{border:0;padding:0;margin:1rem 0}legend{padding:0;font-weight:600}
+.box{display:flex;align-items:center;gap:.75rem;min-height:2.9rem;overflow-wrap:anywhere}.box input{flex:none;width:1.35rem;height:1.35rem;accent-color:#d9482f}
+@media(prefers-reduced-motion:reduce){#list.moving li{transition:none}}
+#list li.none{display:block;background:none;color:var(--soft);padding:.5rem 0}
