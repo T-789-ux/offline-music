@@ -17,7 +17,7 @@ h1{font-size:1.75rem;margin:0}
 [aria-disabled=true],:disabled{opacity:.45;pointer-events:none}
 .note{background:var(--panel);padding:.75rem 1rem;border-radius:.4rem;margin:0 0 1rem}
 #tools{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.9rem}
-#tools input{flex:1 1 11rem;min-width:0}#tools select{flex:1;min-width:0}
+#tools input{flex:1 1 11rem;min-width:0}#tools select{flex:1 0 9rem}
 input[type=search],input[type=text],select,textarea{background:var(--panel);border:1.5px solid var(--edge);border-radius:.4rem;padding:.5rem .75rem;min-height:2.75rem}
 textarea,input[type=text]{width:100%}
 /* tracks are cassette spines stacked on a shelf */
