@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), audio = $('audio');
 const COLORS = ['#d9483b', '#c47a12', '#2f8f5b', '#2f77c9', '#8a4fd0', '#c93d82', '#12898c'];
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
-let songs = [], lists = [], view = 'all', arranging = false, queue = [], source = 'all', anchor = null, upNext = [], current = null, url = null, ahead = null, editing = null, seeking = false, wanted = 0;
+let songs = [], lists = [], view = 'all', arranging = false, queue = [], source = 'all', anchor = null, loose = false, extras = new Set(), current = null, url = null, ahead = null, editing = null, seeking = false, wanted = 0;
 let saved = {}; try { saved = JSON.parse(localStorage.getItem('talub') || '{}'); } catch {}
 const keep = o => { Object.assign(saved, o); try { localStorage.setItem('talub', JSON.stringify(saved)); } catch {} };
 
@@ -41,8 +41,8 @@ function cover(s) {
   return e;
 }
 async function squarePicture(file) {
-  const b = await createImageBitmap(file), side = Math.min(b.width, b.height), c = make('canvas', { width: 600, height: 600 }), x = c.getContext('2d');
-  x.drawImage(b, (b.width - side) / 2, (b.height - side) / 2, side, side, 0, 0, 600, 600);
+  const b = await createImageBitmap(file), side = Math.min(b.width, b.height), c = make('canvas', { width: 800, height: 800 }), x = c.getContext('2d');
+  x.drawImage(b, (b.width - side) / 2, (b.height - side) / 2, side, side, 0, 0, 800, 800);
   const dot = make('canvas', { width: 1, height: 1 }).getContext('2d'); dot.drawImage(c, 0, 0, 1, 1); const [r, g, l] = dot.getImageData(0, 0, 1, 1).data;
   const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .85)); if (!blob) throw new Error('picture');
   return { cover: blob, tint: `rgb(${r}, ${g}, ${l})` };
@@ -71,6 +71,7 @@ function order(v) {
   const own = (listOf('all')?.songs || []).map(song).filter(Boolean), had = new Set(own);
   return [...own, ...newest.reverse().filter(s => !had.has(s))];
 }
+const under = s => s.duration ? Lib.time(s.duration) : '';
 function shown() { const q = $('search').value.trim().toLowerCase(); return order(view).filter(s => s.title.toLowerCase().includes(q)); }
 async function storeList(l) {
   try { await tx('readwrite', (a, b, c) => { c.put(l); }); } catch (e) { console.error(e); toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); return false; }
@@ -98,7 +99,7 @@ function draw() {
   $('tools').hidden = !full.length; $('sort').hidden = !all; $('empty').hidden = !!songs.length || !all;
   $('arrange').disabled = full.length < 2 || filtering; $('arrange').textContent = arranging ? 'จัดเสร็จแล้ว' : 'จัดลำดับ'; $('arrange').setAttribute('aria-pressed', String(arranging));
   $('list').replaceChildren(...l.map((s, i) => {
-    const li = make('li', { className: s.id === current?.id ? 'on' : '' }), t = make('button', { className: 't' }, art(s), make('b', { textContent: s.title }), make('span', { className: 'd', textContent: s.duration ? Lib.time(s.duration) : '' }));
+    const li = make('li', { className: s.id === current?.id ? 'on' : '' }), t = make('button', { className: 't' }, art(s), make('b', { textContent: s.title }), make('span', { className: 'd', textContent: under(s) }));
     li.dataset.id = s.id; if (li.className) t.setAttribute('aria-current', 'true');
     t.onclick = () => playFrom(view, s);
     if (!arranging) { const m = make('button', { className: 'm', textContent: '⋯', onclick: () => edit(s) }); m.setAttribute('aria-label', 'ตัวเลือกของ ' + s.title); li.append(t, m); return li; }
@@ -127,41 +128,42 @@ $('arrange').onclick = async () => {
   arranging = !arranging; draw();
 };
 // Rows only shift while dragging and the list is rebuilt on release: taking the touched row out of the page would end the touch.
-function drag(e, li) {
+function drag(e, li, done = (from, to) => move(from, to).then(draw), cancel = draw) {
   if (e.button) return; e.preventDefault();
-  const rows = [...$('list').children], from = rows.indexOf(li), mid = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 + scrollY; });
-  const h = li.getBoundingClientRect().height, y0 = e.clientY + scrollY; let y = e.clientY, to = from, live = true;
-  $('list').classList.add('moving'); li.classList.add('drag');
+  const box = li.parentElement, page = box.id === 'list', at0 = () => page ? scrollY : box.scrollTop, area = page ? { top: 0, bottom: innerHeight - 70 } : box.getBoundingClientRect();
+  const rows = [...box.children], from = rows.indexOf(li), mid = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 + at0(); });
+  const h = li.getBoundingClientRect().height, y0 = e.clientY + at0(); let y = e.clientY, to = from, live = true;
+  box.classList.add('moving'); li.classList.add('drag');
   const place = () => {
-    const d = y + scrollY - y0, at = mid[from] + d;
+    const d = y + at0() - y0, at = mid[from] + d;
     li.style.transform = `translateY(${d}px)`;
     to = rows.filter((r, i) => i !== from && (i < from ? mid[i] < at : mid[i] <= at)).length;
     rows.forEach((r, i) => { if (r !== li) r.style.transform = i > from && i <= to ? `translateY(${-h}px)` : i < from && i >= to ? `translateY(${h}px)` : ''; });
   };
-  const edge = () => { if (!live) return; const s = y < 90 ? -8 : y > innerHeight - 130 ? 8 : 0; if (s) { scrollBy(0, s); place(); } requestAnimationFrame(edge); };
+  const edge = () => { if (!live) return; const s = y < area.top + 50 ? -7 : y > area.bottom - 50 ? 7 : 0; if (s) { if (page) scrollBy(0, s); else box.scrollTop += s; place(); } requestAnimationFrame(edge); };
   const onMove = v => { if (v.pointerId === e.pointerId) { y = v.clientY; place(); } };
   const end = v => {
     if (v.pointerId !== e.pointerId) return; live = false;
     document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
-    $('list').classList.remove('moving');
-    if (v.type === 'pointerup' && to !== from) move(from, to).then(draw); else draw();
+    box.classList.remove('moving');
+    if (v.type === 'pointerup' && to !== from) done(from, to); else cancel();
   };
   document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   requestAnimationFrame(edge);
 }
 
 // ---------- playlists
-let listing = null;
-function editList(l) {
-  listing = l; $('listH').textContent = l ? 'แก้ไขเพลย์ลิสต์' : 'เพลย์ลิสต์ใหม่'; $('listName').value = l?.name || '';
+let listing = null, preset = null;
+function editList(l, ids = null) {
+  listing = l; preset = ids; $('listH').textContent = l ? 'แก้ไขเพลย์ลิสต์' : 'เพลย์ลิสต์ใหม่'; $('listName').value = l?.name || '';
   $('listDel').hidden = !l; $('listDel').textContent = 'ลบเพลย์ลิสต์นี้'; delete $('listDel').dataset.sure; $('lister').showModal(); if (!l) $('listName').focus();
 }
 $('editList').onclick = () => editList(listOf(view));
 $('listSave').onclick = async () => {
   const name = $('listName').value.trim(); if (!name) return $('listName').focus();
-  const fresh = !listing, l = fresh ? { id: crypto.randomUUID(), name, songs: [], added: Date.now() } : { ...listOf(listing.id), name };
+  const fresh = !listing, l = fresh ? { id: crypto.randomUUID(), name, songs: preset || [], added: Date.now() } : { ...listOf(listing.id), name };
   if (!await storeList(l)) return;
-  $('lister').close(); if (fresh) { show(l.id); if (songs.length) pick(); } else toast('บันทึกชื่อแล้ว');
+  $('lister').close(); if (preset) toast('บันทึกคิวเป็นเพลย์ลิสต์แล้ว'); else if (fresh) { show(l.id); if (songs.length) pick(); } else toast('บันทึกชื่อแล้ว');
 };
 $('listName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('listSave').click(); };
 $('listDel').onclick = async () => {
@@ -207,13 +209,21 @@ async function toMp3(buf, progress) {
   } finally { w.terminate(); }
 }
 let adding = false;
-async function addFiles(files, missed = '') {
+const stem = f => f.name.normalize('NFC').replace(/\.[^.]+$/, ''), isPicture = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
+async function addFiles(all, missed = '') {
+  const files = all.filter(f => !isPicture(f)), pictures = new Map(all.filter(isPicture).map(f => [stem(f), f]));
+  if (!files.length) return toast('เลือกไฟล์เพลงด้วย รูปอย่างเดียวเพิ่มไม่ได้');
+  const picture = async f => { const p = pictures.get(stem(f)); if (p) try { return await squarePicture(p); } catch (e) { console.warn(e); } return {}; };
   let added = 0, dup = 0, kept = 0; const into = view, got = []; const bad = [];
   navigator.storage?.persist?.().catch(() => {});
   for (const [i, f] of files.entries()) {
     toast(`กำลังเพิ่ม ${i + 1} จาก ${files.length}`);
     const key = f.name.normalize('NFC') + '|' + f.size;
-    const have = songs.find(s => s.key === key); if (have) { dup++; got.push(have.id); continue; }
+    const have = songs.find(s => s.key === key); if (have) {
+      dup++; got.push(have.id);
+      if (!have.cover) { const p = await picture(f); if (p.cover) try { await tx('readwrite', a => { a.put({ ...have, ...p }); }); Object.assign(have, p); draw(); label(); } catch (e) { console.warn(e); } }
+      continue;
+    }
     try {
       const ext = f.name.split('.').pop().toLowerCase(), buf = await f.arrayBuffer();
       const real = /^(m4a|mp4)$/.test(ext) ? Lib.fixFragmented(buf) : 0;
@@ -224,7 +234,7 @@ async function addFiles(files, missed = '') {
         if (mp3) { blob = mp3.blob; length = mp3.duration; } else if (!info.bad) kept++;
       }
       if (info.bad && !mp3) { bad.push(f.name); continue; }
-      const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: blob.size, type: blob.type, duration: length, added: Date.now() + i, color: songs.length };
+      const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: blob.size, type: blob.type, duration: length, added: Date.now() + i, color: songs.length, ...await picture(f) };
       await tx('readwrite', (a, b) => { a.put(s); b.put(blob, s.id); });
       songs.push(s); got.push(s.id); added++; draw();
     } catch (e) {
@@ -393,16 +403,19 @@ $('export').onclick = async () => {
 };
 $('save').onclick = async () => {
   const t = $('name').value.trim(); if (!t) return $('name').focus();
-  try { const s = { ...editing, title: t }; await tx('readwrite', a => a.put(s)); editing.title = t; } catch { return toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
-  $('editor').close(); draw(); label(); toast('บันทึกชื่อแล้ว');
+  try { const s = { ...editing, title: t }; await tx('readwrite', a => a.put(s)); Object.assign(editing, s); } catch { return toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
+  $('editor').close(); draw(); label(); toast('บันทึกแล้ว');
 };
-$('playNext').onclick = () => { upNext = [editing.id, ...upNext.filter(x => x !== editing.id)]; prepare(); $('editor').close(); toast('จะเล่นเพลงนี้เป็นเพลงถัดไป'); };
+$('playNext').onclick = () => {
+  const id = editing.id; queue = queue.filter(x => x !== id); if (anchor === id) anchor = null;
+  queue.splice(queue.indexOf(anchor) + 1, 0, id); extras.add(id); loose = true; prepare(); $('editor').close(); toast('จะเล่นเพลงนี้เป็นเพลงถัดไป');
+};
 $('del').onclick = async () => {
   if (!$('del').dataset.sure) { $('del').dataset.sure = 1; $('del').textContent = 'กดอีกครั้งเพื่อยืนยันการลบ'; return; }
   const id = editing.id;
   const less = lists.filter(l => l.songs.includes(id)).map(l => ({ ...l, songs: l.songs.filter(x => x !== id) }));
   try { await tx('readwrite', (a, b, c) => { a.delete(id); b.delete(id); less.forEach(l => c.put(l)); }); } catch { return toast('ลบไม่สำเร็จ ลองอีกครั้ง'); }
-  lists = lists.map(l => less.find(x => x.id === l.id) || l); songs = songs.filter(s => s.id !== id); upNext = upNext.filter(x => x !== id); requeue(queue.filter(x => x !== id));
+  lists = lists.map(l => less.find(x => x.id === l.id) || l); songs = songs.filter(s => s.id !== id); requeue(queue.filter(x => x !== id));
   if (current?.id === id) { wanted++; audio.pause(); audio.removeAttribute('src'); current = null; $('mini').hidden = true; if (url) URL.revokeObjectURL(url); url = null; if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; }
   else if (current) prepare();
   dropCover(id); $('editor').close(); draw(); toast('ลบเพลงแล้ว');
@@ -412,8 +425,9 @@ $('del').onclick = async () => {
 const song = id => songs.find(s => s.id === id);
 const total = () => current?.duration || (isFinite(audio.duration) ? audio.duration : 0);
 function mix(first) { for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; } if (queue.includes(first)) queue = [first, ...queue.filter(x => x !== first)]; }
-// The queue follows the playlist it was started from. A song asked for with "play next" is a detour:
-// the anchor stays on the last song from the queue, so playing resumes where it left off.
+// The queue follows the playlist it was started from. Once it is shuffled or arranged by hand it is "loose":
+// later changes to the playlist add and remove songs but leave the order alone. "extras" came in through "play next".
+// The anchor is the place in the queue; it differs from the current song only when that song is not in the queue.
 function requeue(ids) {
   if (anchor && !ids.includes(anchor)) { let i = queue.indexOf(anchor); while (i >= 0 && !ids.includes(queue[i])) i--; anchor = queue[i] || null; }
   queue = ids; if (current) prepare();
@@ -421,22 +435,22 @@ function requeue(ids) {
 function follow() { // after a change of order or contents
   if (!source || (source !== 'all' && !listOf(source))) return;
   const ids = order(source).map(s => s.id);
-  if (!saved.shuffle) return requeue(ids);
-  const was = new Set(queue); requeue([...queue.filter(x => ids.includes(x)), ...ids.filter(x => !was.has(x))]);
+  if (!saved.shuffle && !loose) return requeue(ids);
+  const was = new Set(queue); requeue([...queue.filter(x => ids.includes(x) || (extras.has(x) && song(x))), ...ids.filter(x => !was.has(x))]);
 }
-function playFrom(v, s) { source = v; keep({ source: v }); upNext = []; queue = order(v).map(x => x.id); if (saved.shuffle) mix(s.id); anchor = s.id; start(s); prepare(); }
+function load(v) { source = v; keep({ source: v }); loose = false; extras.clear(); queue = order(v).map(x => x.id); }
+function playFrom(v, s) { load(v); if (saved.shuffle) mix(s.id); anchor = s.id; start(s); prepare(); }
 function neighbour(step) {
   if (!current) return null;
-  if (step > 0 && upNext.length) return song(upNext[0]);
-  if (step < 0 && anchor !== current.id && song(anchor)) return song(anchor); // back from a detour
+  if (step < 0 && anchor !== current.id && song(anchor)) return song(anchor);
   if (!queue.length) return null;
   const i = queue.indexOf(anchor); return song(queue[i < 0 ? (step > 0 ? 0 : queue.length - 1) : (i + step + queue.length) % queue.length]);
 }
-function go(step) { const s = neighbour(step); if (!s) return; if (step > 0 && upNext[0] === s.id) upNext.shift(); else anchor = s.id; start(s); }
+function go(step) { const s = neighbour(step); if (!s) return; anchor = s.id; start(s); }
 // The next song is read from storage early. When the phone is locked, the change of song
 // must happen at once inside the "ended" event or iOS stops the sound.
 async function prepare() {
-  const n = neighbour(1); if (current) upcoming();
+  const n = neighbour(1); if (current) drawQueue();
   if (ahead?.id === n?.id) return;
   if (ahead) URL.revokeObjectURL(ahead.url); ahead = null;
   if (!n || n.id === current.id) return;
@@ -473,14 +487,30 @@ function label() {
   const u = coverUrl(current), c = colour(current);
   $('miniCover').replaceChildren(cover(current)); $('player').style.setProperty('--c', c); $('player').style.setProperty('--deep', `color-mix(in srgb, ${c} 45%, #000)`);
   $('artImg').hidden = !u; $('cassette').style.display = u ? 'none' : ''; if (u) $('artImg').src = u; else $('artImg').removeAttribute('src');
-  $('from').textContent = source && source !== 'all' && listOf(source) ? listOf(source).name : 'ทุกเพลง'; upcoming();
-  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: 'ตลับเพลง', artwork: [...(u ? [{ src: u, sizes: '600x600', type: 'image/jpeg' }] : []), { src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
+  drawQueue();
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: 'ตลับเพลง', artwork: [...(u ? [{ src: u, sizes: '800x800', type: 'image/jpeg' }] : []), { src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
 }
-function upcoming() {
-  const n = saved.repeat === 'one' ? current : neighbour(1); $('upnext').hidden = !n; if (!n) return;
-  $('nextTitle').textContent = n.title; $('nextCover').replaceChildren(cover(n));
+function drawQueue(find) {
+  if (!$('player').open || !current) return;
+  const name = source === 'all' ? 'ทุกเพลง' : listOf(source)?.name, list = queue.map(song).filter(Boolean), box = $('queueList'), top = box.scrollTop;
+  $('from').textContent = name ? 'คิวจาก ' + name : 'คิวเพลง';
+  $('chips').hidden = !playlists().length;
+  $('chips').replaceChildren(...[{ id: 'all', name: 'ทุกเพลง' }, ...playlists()].filter(p => p.id === 'all' || p.songs.length).map(p => {
+    const b = make('button', { textContent: p.name, onclick: () => { // the song goes on; what comes after it changes
+      load(p.id); anchor = queue.includes(current.id) ? current.id : null; if (saved.shuffle) mix(anchor); prepare(); drawQueue(true);
+    } }); b.setAttribute('aria-pressed', String(p.id === source)); return b;
+  }));
+  box.replaceChildren(...list.map(s => {
+    const li = make('li', { className: s.id === current.id ? 'on' : '' }), t = make('button', { className: 't', onclick: () => { anchor = s.id; start(s); prepare(); } }, art(s), make('b', { textContent: s.title }), make('span', { className: 'd', textContent: under(s) }));
+    if (li.className) t.setAttribute('aria-current', 'true');
+    const g = make('span', { className: 'grip', textContent: '=', onpointerdown: e => drag(e, li, (from, to) => { const ids = list.map(x => x.id), [x] = ids.splice(from, 1); ids.splice(to, 0, x); queue = ids; loose = true; prepare(); }, drawQueue) });
+    g.setAttribute('aria-hidden', 'true'); li.append(t, g); return li;
+  }));
+  box.scrollTop = top; const on = box.querySelector('.on'); if (find === true && on) box.scrollTop = on.offsetTop - 4;
 }
-$('upnext').onclick = () => next();
+$('stretch').onclick = () => { const tall = $('player').classList.toggle('tall'); $('stretch').setAttribute('aria-expanded', String(tall)); $('stretch').setAttribute('aria-label', tall ? 'ย่อคิวเพลง' : 'ขยายคิวเพลง'); };
+$('more').onclick = () => { if (current) edit(current); };
+$('keepQueue').onclick = () => editList(null, queue.filter(song));
 function state() {
   const on = !audio.paused;
   for (const b of [$('play'), $('miniPlay')]) { b.innerHTML = on ? PAUSE : PLAY; b.setAttribute('aria-label', on ? 'หยุดชั่วคราว' : 'เล่น'); }
@@ -506,13 +536,13 @@ audio.onplay = audio.onpause = () => { state(); if (current) keep({ at: audio.cu
 $('seek').oninput = () => { seeking = true; $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); $('now').textContent = Lib.time($('seek').value / 1000 * total()); };
 $('seek').onchange = () => { audio.currentTime = $('seek').value / 1000 * total(); seeking = false; };
 $('play').onclick = $('miniPlay').onclick = flip; $('next').onclick = $('miniNext').onclick = next; $('prev').onclick = prev;
-$('open').onclick = () => $('player').showModal();
+$('open').onclick = () => { $('player').showModal(); drawQueue(true); };
 function modes() { $('shuffle').setAttribute('aria-pressed', String(!!saved.shuffle)); $('repeat').setAttribute('aria-label', saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'); $('repeat').classList.toggle('once', saved.repeat === 'one'); }
 $('shuffle').onclick = () => {
   keep({ shuffle: !saved.shuffle }); modes(); toast(saved.shuffle ? 'เปิดสุ่มเพลง' : 'ปิดสุ่มเพลง'); if (!current) return;
-  if (saved.shuffle) { const at = anchor || current.id; mix(at); anchor = at; prepare(); } else follow();
+  if (saved.shuffle) { const at = anchor || current.id; mix(at); anchor = at; prepare(); } else { loose = false; extras.clear(); follow(); }
 };
-$('repeat').onclick = () => { keep({ repeat: saved.repeat === 'one' ? 'all' : 'one' }); modes(); if (current) upcoming(); toast(saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'); };
+$('repeat').onclick = () => { keep({ repeat: saved.repeat === 'one' ? 'all' : 'one' }); modes(); toast(saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'); };
 if ('mediaSession' in navigator) for (const [k, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['previoustrack', prev], ['seekto', e => audio.currentTime = e.seekTime]]) try { navigator.mediaSession.setActionHandler(k, f); } catch {}
 
 // ---------- start up

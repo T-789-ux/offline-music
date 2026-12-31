@@ -37,7 +37,7 @@
     <select id="sort" aria-label="เรียงตาม"><option value="new">เพิ่มล่าสุด</option><option value="name">ชื่อเพลง</option><option value="own">จัดเอง</option></select>
     <button id="arrange" class="line-btn" aria-pressed="false">จัดลำดับ</button>
   </div>
-  <ul id="list"></ul>
+  <ul id="list" class="songs"></ul>
   <section id="empty" hidden>
     <div class="cover" aria-hidden="true"><svg><use href="#cover-tape"/></svg></div>
     <h2>ยังไม่มีเพลงในเครื่อง</h2>
@@ -55,10 +55,6 @@
 </div>
 
 <dialog id="player" aria-labelledby="title">
-  <div id="bar">
-    <button class="icon close" data-close aria-label="ย่อหน้าเล่นเพลง"><svg viewBox="0 0 24 24"><path d="M12 16.500L4.500 9 6 7.500l6 6 6-6L19.500 9z"/></svg></button>
-    <p id="from"></p>
-  </div>
   <div id="art"><img id="artImg" alt="" hidden>
   <svg id="cassette" viewBox="0 0 320 200" aria-hidden="true">
     <g id="tape">
@@ -73,7 +69,11 @@
       <circle class="hole" cx="110" cy="180" r="5"/><circle class="hole" cx="210" cy="180" r="5"/>
     </g>
   </svg></div>
-  <h2 id="title"></h2>
+  <div id="bar">
+    <button class="icon close" data-close aria-label="ย่อหน้าเล่นเพลง"><svg viewBox="0 0 24 24"><path d="M12 16.500L4.500 9 6 7.500l6 6 6-6L19.500 9z"/></svg></button>
+    <button id="more" class="icon" aria-label="ตัวเลือกของเพลงนี้"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+  </div>
+  <div id="names"><h2 id="title"></h2></div>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งในเพลง">
   <div class="times"><span id="now">0:00</span><span id="total">0:00</span></div>
   <div class="controls">
@@ -83,7 +83,12 @@
     <button id="next" class="icon" aria-label="เพลงถัดไป"><svg viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM16 5h3v14h-3z"/></svg></button>
     <button id="repeat" class="icon" aria-label="วนทั้งหมด"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4V7H7v4H5V5h12zM7 22l-4-4 4-4v3h10v-4h2v6H7z"/><path id="one" d="M11.200 9.500h1.800v5.500h-1.600v-3.800l-1.200.5V10.200z"/></svg></button>
   </div>
-  <button id="upnext"><span id="nextCover"></span><span><small>เพลงถัดไป</small><span id="nextTitle"></span></span></button>
+  <section id="queue" aria-labelledby="from">
+    <button id="stretch" aria-label="ขยายคิวเพลง" aria-expanded="false"><i></i></button>
+    <div id="queueHead"><h3 id="from"></h3><button id="keepQueue" class="icon" aria-label="บันทึกคิวเป็นเพลย์ลิสต์"><svg viewBox="0 0 24 24"><path d="M3 5h16v2H3zm0 5h16v2H3zm0 5h9v2H3zm14-1h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg></button></div>
+    <div id="chips"></div>
+    <ul id="queueList" class="songs"></ul>
+  </section>
 </dialog>
 
 <dialog id="adder" aria-labelledby="addH">
@@ -102,11 +107,11 @@
       <p>ถ้าวันหลังโหลดไม่ได้ ให้กดติดตั้งตัวโหลดซ้ำเพื่ออัปเดต</p>
     </details>
     <a id="run" class="solid wide" aria-disabled="true">โหลดจากลิงก์</a>
-    <p id="then" hidden>โหลดเสร็จแล้ว กดปุ่มด้านล่าง ไฟล์อยู่ใน On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music</p>
+    <p id="then" hidden>โหลดเสร็จแล้ว กดปุ่มด้านล่าง เลือกทั้งไฟล์เพลงและรูปปก อยู่ใน On My iPhone (ใน iPhone ของฉัน) โฟลเดอร์ a-Shell mini โฟลเดอร์ Music</p>
   </div>
   <h3 id="fileH">จากไฟล์ในเครื่อง</h3>
-  <label class="solid file">เลือกวิดีโอหรือไฟล์เพลง<input id="files" type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm"></label>
-  <p>เลือกได้หลายไฟล์พร้อมกัน</p>
+  <label class="solid file">เลือกวิดีโอหรือไฟล์เพลง<input id="files" type="file" multiple accept="audio/*,video/*,image/*,.m4a,.mp3,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.webm"></label>
+  <p>เลือกได้หลายไฟล์พร้อมกัน ถ้าเลือกรูปที่ชื่อเดียวกับเพลงมาด้วย จะใช้เป็นปก</p>
   <label class="check"><input id="convert" type="checkbox"> แปลงเป็น MP3</label>
   <p class="warn">เงื่อนไขของ YouTube ไม่อนุญาตให้ดาวน์โหลดนอกแอปของเขา ใช้กับเพลงที่คุณมีสิทธิ์เก็บเท่านั้น เช่น คลิปของคุณเองหรือเพลง Creative Commons</p>
   <details id="pcBox"><summary id="pcState">เชื่อมต่อคอมที่ช่วยโหลด</summary>
@@ -121,7 +126,7 @@
   <h2 id="edH">แก้ไขเพลง</h2>
   <label for="name">ชื่อเพลง</label>
   <input id="name" type="text" autocomplete="off">
-  <div class="row"><button id="save" class="solid">บันทึกชื่อ</button><button data-close class="line-btn">ยกเลิก</button></div>
+  <div class="row"><button id="save" class="solid">บันทึก</button><button data-close class="line-btn">ยกเลิก</button></div>
   <div id="coverRow"><span id="edCover"></span><label class="line-btn file">เลือกรูปปก<input id="coverFile" type="file" accept="image/*"></label><button id="coverOff" class="danger">ใช้ปกเดิม</button></div>
   <button id="playNext" class="line-btn">เล่นเป็นเพลงถัดไป</button>
   <fieldset id="inLists"><legend>อยู่ในเพลย์ลิสต์</legend><div id="inBoxes"></div></fieldset>

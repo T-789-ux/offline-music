@@ -12,7 +12,7 @@ const Lib = {
     return /^[\w-]{11}$/.test(id || '') ? id : null;
   },
   command(ids, dir) {
-    return `yt-dlp --no-playlist -f "ba[ext=m4a]/b[ext=mp4]" -o "${dir}%(title).150B [%(id)s].%(ext)s" ` +
+    return `yt-dlp --no-playlist --write-thumbnail -f "ba[ext=m4a]/b[ext=mp4]" -o "${dir}%(title).150B [%(id)s].%(ext)s" ` +
       ids.map(i => `"https://www.youtube.com/watch?v=${i}"`).join(' ');
   },
   // Address of the person's own computer on Tailscale. Plain http is accepted only for this same machine.
@@ -21,7 +21,8 @@ const Lib = {
     return (u.protocol === 'https:' && u.hostname.endsWith('.ts.net')) || u.hostname === 'localhost' ? u.origin : null;
   },
   title(file) {
-    return file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\s*\[[\w-]{11}\]$/, '').normalize('NFC').trim() || 'ไม่มีชื่อ';
+    return file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\s*\[[\w-]{11}\]$/, '').normalize('NFC')
+      .replace(/\s*[([（【][^)\]）】]*\b(official|lyrics?|audio|video|mv|m\/v|visuali[sz]er|hd|4k)\b[^)\]）】]*[)\]）】]/gi, (m, w, at) => at ? '' : m).trim() || 'ไม่มีชื่อ';
   },
   length(s) { const m = Math.round(s / 60); return m < 1 ? 'ไม่ถึง 1 นาที' : m < 60 ? `${m} นาที` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`; },
   time(s) {
