@@ -6,26 +6,30 @@
 <title>ตลับเพลง</title>
 <meta name="description" content="เครื่องเล่นเพลงที่เก็บไฟล์ไว้ในโทรศัพท์และเล่นได้โดยไม่ต้องใช้อินเทอร์เน็ต">
 <meta name="apple-mobile-web-app-title" content="ตลับเพลง">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#d5e3e4" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#0f3039" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#030303">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg hidden><symbol id="cover-tape" viewBox="0 0 48 48"><rect x="8" y="14" width="32" height="20" rx="2.500" fill="#fff" fill-opacity=".92"/><rect x="13" y="19" width="22" height="7" rx="3.500" fill="var(--deep)"/><circle cx="17" cy="22.500" r="2" fill="#fff"/><circle cx="31" cy="22.500" r="2" fill="#fff"/><path d="M16 34l1.500-4h13l1.500 4z" fill="var(--deep)"/></symbol></svg>
 <header>
-  <h1>ตลับเพลง</h1>
-  <button id="add" class="solid">เพิ่มเพลง</button>
+  <h1><img src="icon-180.png" alt="" width="28" height="28">ตลับเพลง</h1>
+  <button id="add" class="solid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>เพิ่มเพลง</button>
 </header>
 <main>
   <p id="install" class="note" hidden></p>
   <nav id="tabs" aria-label="เพลย์ลิสต์" hidden></nav>
   <div id="listTools" hidden>
-    <button id="playList" class="solid">เล่นทั้งหมด</button>
-    <button id="pick" class="line-btn">เลือกเพลงใส่</button>
-    <button id="editList" class="line-btn">แก้ไข</button>
+    <div id="collage" aria-hidden="true"></div>
+    <div id="about"><h2 id="listTitle"></h2><p id="listInfo"></p></div>
+    <div id="acts">
+      <button id="playList" class="solid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>เล่น</button>
+      <button id="pick" class="line-btn">เลือกเพลงใส่</button>
+      <button id="editList" class="line-btn">แก้ไข</button>
+    </div>
   </div>
   <div id="tools" hidden>
     <input id="search" type="search" placeholder="ค้นหาเพลง" aria-label="ค้นหาเพลง" autocomplete="off">
@@ -34,7 +38,7 @@
   </div>
   <ul id="list"></ul>
   <section id="empty" hidden>
-    <svg viewBox="0 0 320 200" aria-hidden="true"><use href="#tape"/></svg>
+    <div class="cover" aria-hidden="true"><svg><use href="#cover-tape"/></svg></div>
     <h2>ยังไม่มีเพลงในเครื่อง</h2>
     <p>เพิ่มไฟล์เพลงครั้งเดียว แล้วฟังได้ตลอดแม้ไม่มีเน็ต</p>
     <button class="solid" id="add2">เพิ่มเพลงแรก</button>
@@ -43,14 +47,18 @@
 </main>
 
 <div id="mini" hidden>
-  <button id="open" aria-label="เปิดหน้าเล่นเพลง"><span id="miniTitle"></span></button>
+  <button id="open" aria-label="เปิดหน้าเล่นเพลง"><span id="miniCover"></span><span id="miniTitle"></span></button>
   <button id="miniPlay" class="icon" aria-label="เล่น"></button>
   <button id="miniNext" class="icon" aria-label="เพลงถัดไป"><svg viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM16 5h3v14h-3z"/></svg></button>
   <i id="miniBar"></i>
 </div>
 
 <dialog id="player" aria-labelledby="title">
-  <button class="close" data-close>ปิด</button>
+  <div id="bar">
+    <button class="icon close" data-close aria-label="ย่อหน้าเล่นเพลง"><svg viewBox="0 0 24 24"><path d="M12 16.500L4.500 9 6 7.500l6 6 6-6L19.500 9z"/></svg></button>
+    <p id="from"></p>
+  </div>
+  <div id="art"><img id="artImg" alt="" hidden>
   <svg id="cassette" viewBox="0 0 320 200" aria-hidden="true">
     <g id="tape">
       <rect class="shell" x="4" y="4" width="312" height="192" rx="12"/>
@@ -63,17 +71,18 @@
       <path class="foot" d="M74 196l10-38h152l10 38z"/>
       <circle class="hole" cx="110" cy="180" r="5"/><circle class="hole" cx="210" cy="180" r="5"/>
     </g>
-  </svg>
+  </svg></div>
   <h2 id="title"></h2>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="ตำแหน่งในเพลง">
   <div class="times"><span id="now">0:00</span><span id="total">0:00</span></div>
   <div class="controls">
-    <button id="shuffle" class="toggle" aria-pressed="false">สุ่ม</button>
+    <button id="shuffle" class="icon toggle" aria-label="สุ่ม" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M17 4l4 4-4 4V9h-2.200l-7.500 9H3v-2h3.300l7.500-9H17zM3 6h4.300l2.500 3-1.300 1.600L6.300 8H3zm14 6l4 4-4 4v-3h-3.200l-2.600-3.100 1.300-1.600L14.800 15H17z"/></svg></button>
     <button id="prev" class="icon" aria-label="เพลงก่อนหน้า"><svg viewBox="0 0 24 24"><path d="M19 5L9 12l10 7zM5 5h3v14H5z"/></svg></button>
     <button id="play" class="icon big" aria-label="เล่น"></button>
     <button id="next" class="icon" aria-label="เพลงถัดไป"><svg viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM16 5h3v14h-3z"/></svg></button>
-    <button id="repeat" class="toggle" aria-pressed="true">วนทั้งหมด</button>
+    <button id="repeat" class="icon" aria-label="วนทั้งหมด"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4V7H7v4H5V5h12zM7 22l-4-4 4-4v3h10v-4h2v6H7z"/><path id="one" d="M11.200 9.500h1.800v5.500h-1.600v-3.800l-1.200.5V10.200z"/></svg></button>
   </div>
+  <button id="upnext"><span id="nextCover"></span><span><small>เพลงถัดไป</small><span id="nextTitle"></span></span></button>
 </dialog>
 
 <dialog id="adder" aria-labelledby="addH">
@@ -112,6 +121,7 @@
   <label for="name">ชื่อเพลง</label>
   <input id="name" type="text" autocomplete="off">
   <div class="row"><button id="save" class="solid">บันทึกชื่อ</button><button data-close class="line-btn">ยกเลิก</button></div>
+  <div id="coverRow"><span id="edCover"></span><label class="line-btn file">เลือกรูปปก<input id="coverFile" type="file" accept="image/*"></label><button id="coverOff" class="danger">ใช้ปกเดิม</button></div>
   <button id="playNext" class="line-btn">เล่นเป็นเพลงถัดไป</button>
   <fieldset id="inLists"><legend>อยู่ในเพลย์ลิสต์</legend><div id="inBoxes"></div></fieldset>
   <button id="export" class="line-btn">บันทึกไฟล์ออกจากแอป</button><br>

@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id), audio = $('audio');
-const COLORS = ['#e3a92b', '#8fcdb4', '#ef9a86', '#9cc3e6', '#efb3c4', '#c9d46a'];
+const COLORS = ['#d9483b', '#c47a12', '#2f8f5b', '#2f77c9', '#8a4fd0', '#c93d82', '#12898c'];
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 let songs = [], lists = [], view = 'all', arranging = false, queue = [], source = 'all', anchor = null, upNext = [], current = null, url = null, ahead = null, editing = null, seeking = false, wanted = 0;
 let saved = {}; try { saved = JSON.parse(localStorage.getItem('talub') || '{}'); } catch {}
@@ -31,6 +31,35 @@ let toastTimer;
 const placeToast = () => { const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body; if ($('toast').parentElement !== host) host.append($('toast')); };
 function toast(text) { placeToast(); $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4500); }
 
+// ---------- covers: a picture the person chose, or a cassette in the song's own colour
+const covers = new Map(), colour = s => s.tint || COLORS[s.color % COLORS.length];
+function coverUrl(s) { if (!s.cover) return null; if (!covers.has(s.id)) covers.set(s.id, URL.createObjectURL(s.cover)); return covers.get(s.id); }
+function dropCover(id) { if (covers.has(id)) URL.revokeObjectURL(covers.get(id)); covers.delete(id); }
+function cover(s) {
+  const e = make('span', { className: 'cover' }), u = coverUrl(s); e.style.setProperty('--c', colour(s)); e.style.setProperty('--deep', `color-mix(in srgb, ${colour(s)} 45%, #000)`);
+  if (u) e.append(make('img', { src: u, alt: '' })); else e.innerHTML = '<svg aria-hidden="true"><use href="#cover-tape"/></svg>';
+  return e;
+}
+async function squarePicture(file) {
+  const b = await createImageBitmap(file), side = Math.min(b.width, b.height), c = make('canvas', { width: 600, height: 600 }), x = c.getContext('2d');
+  x.drawImage(b, (b.width - side) / 2, (b.height - side) / 2, side, side, 0, 0, 600, 600);
+  const dot = make('canvas', { width: 1, height: 1 }).getContext('2d'); dot.drawImage(c, 0, 0, 1, 1); const [r, g, l] = dot.getImageData(0, 0, 1, 1).data;
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .85)); if (!blob) throw new Error('picture');
+  return { cover: blob, tint: `rgb(${r}, ${g}, ${l})` };
+}
+async function setCover(change) {
+  const s = { ...editing, ...change }; if (!s.cover) { delete s.cover; delete s.tint; }
+  try { await tx('readwrite', a => { a.put(s); }); } catch { return toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
+  dropCover(s.id); if (!s.cover) { delete editing.cover; delete editing.tint; } else Object.assign(editing, change);
+  edCover(); draw(); label();
+}
+const edCover = () => { $('edCover').replaceChildren(cover(editing)); $('coverOff').hidden = !editing.cover; };
+$('coverFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let p; try { p = await squarePicture(f); } catch { return toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น'); } await setCover(p);
+};
+$('coverOff').onclick = () => setCover({ cover: null });
+
 // ---------- list
 // A view is 'all' or a playlist id. The hand-made order of 'all' is stored like a playlist, under the id 'all'.
 const listOf = id => lists.find(l => l.id === id), playlists = () => lists.filter(l => l.id !== 'all').sort((a, b) => a.added - b.added);
@@ -50,6 +79,7 @@ async function storeList(l) {
 const putSongs = (id, ids) => storeList({ ...(listOf(id) || { id, name: '', added: 0 }), songs: ids });
 function show(v) { view = v; arranging = false; $('search').value = ''; keep({ view: v }); draw(); }
 function make(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+const art = s => { const c = cover(s); if (s.id === current?.id) c.append(make('span', { className: 'bars', innerHTML: '<i></i><i></i><i></i>' })); return c; };
 function draw() {
   if (view !== 'all' && !listOf(view)) view = 'all';
   const all = view === 'all', full = order(view), l = shown(), filtering = l.length !== full.length;
@@ -59,11 +89,17 @@ function draw() {
     const b = make('button', { textContent: p.name, onclick: () => show(p.id) }); if (p.id === view) b.setAttribute('aria-current', 'true'); return b;
   }), make('button', { textContent: '+ เพลย์ลิสต์ใหม่', onclick: () => editList(null) }));
   $('listTools').hidden = all; $('playList').disabled = !full.length;
+  if (!all) {
+    const top = full.length > 3 ? full.slice(0, 4) : full.slice(0, 1);
+    $('listTitle').textContent = listOf(view).name; $('listInfo').textContent = full.length ? `${full.length} เพลง ${Lib.length(full.reduce((n, s) => n + s.duration, 0))}` : 'ยังไม่มีเพลง';
+    $('collage').className = top.length < 4 ? 'single' : ''; $('collage').replaceChildren(...top.map(cover));
+  }
+  document.body.style.setProperty('--page', !all && full.length ? colour(full[0]) : '#3a3a3a');
   $('tools').hidden = !full.length; $('sort').hidden = !all; $('empty').hidden = !!songs.length || !all;
   $('arrange').disabled = full.length < 2 || filtering; $('arrange').textContent = arranging ? 'จัดเสร็จแล้ว' : 'จัดลำดับ'; $('arrange').setAttribute('aria-pressed', String(arranging));
   $('list').replaceChildren(...l.map((s, i) => {
-    const li = make('li', { className: s.id === current?.id ? 'on' : '' }), t = make('button', { className: 't' }, make('b', { textContent: s.title }), make('span', { textContent: s.duration ? Lib.time(s.duration) : '' }));
-    li.dataset.id = s.id; li.style.setProperty('--c', COLORS[s.color % COLORS.length]); if (li.className) t.setAttribute('aria-current', 'true');
+    const li = make('li', { className: s.id === current?.id ? 'on' : '' }), t = make('button', { className: 't' }, art(s), make('b', { textContent: s.title }), make('span', { className: 'd', textContent: s.duration ? Lib.time(s.duration) : '' }));
+    li.dataset.id = s.id; if (li.className) t.setAttribute('aria-current', 'true');
     t.onclick = () => playFrom(view, s);
     if (!arranging) { const m = make('button', { className: 'm', textContent: '⋯', onclick: () => edit(s) }); m.setAttribute('aria-label', 'ตัวเลือกของ ' + s.title); li.append(t, m); return li; }
     const step = (n, mark, word) => { const b = make('button', { className: 'mv', textContent: mark, disabled: !l[i + n], onclick: () => move(i, i + n) }); b.dataset.dir = n; b.setAttribute('aria-label', `เลื่อน ${s.title} ${word}`); return b; };
@@ -94,7 +130,7 @@ $('arrange').onclick = async () => {
 function drag(e, li) {
   if (e.button) return; e.preventDefault();
   const rows = [...$('list').children], from = rows.indexOf(li), mid = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 + scrollY; });
-  const h = li.getBoundingClientRect().height + 3, y0 = e.clientY + scrollY; let y = e.clientY, to = from, live = true;
+  const h = li.getBoundingClientRect().height, y0 = e.clientY + scrollY; let y = e.clientY, to = from, live = true;
   $('list').classList.add('moving'); li.classList.add('drag');
   const place = () => {
     const d = y + scrollY - y0, at = mid[from] + d;
@@ -279,6 +315,7 @@ const EXT = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audi
 let outgoing = null; // read when the dialog opens: iOS only shares straight after a tap
 function edit(s) { editing = s; outgoing = null; $('export').disabled = true; blobOf(s.id).then(b => { if (editing === s && b) { outgoing = b; $('export').disabled = false; } }).catch(() => {}); $('name').value = s.title; $('del').textContent = 'ลบเพลงนี้ออกจากแอป'; delete $('del').dataset.sure;
   $('playNext').disabled = !current || current.id === s.id; $('inLists').hidden = !playlists().length;
+  edCover();
   $('inBoxes').replaceChildren(...playlists().map(l => tick1(l.name, l.songs.includes(s.id), on => setIn(l.id, s, on)))); $('editor').showModal(); }
 $('export').onclick = async () => {
   const name = editing.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + '.' + (EXT[outgoing.type] || 'm4a'), file = new File([outgoing], name, { type: outgoing.type });
@@ -299,7 +336,7 @@ $('del').onclick = async () => {
   lists = lists.map(l => less.find(x => x.id === l.id) || l); songs = songs.filter(s => s.id !== id); upNext = upNext.filter(x => x !== id); requeue(queue.filter(x => x !== id));
   if (current?.id === id) { wanted++; audio.pause(); audio.removeAttribute('src'); current = null; $('mini').hidden = true; if (url) URL.revokeObjectURL(url); url = null; if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; }
   else if (current) prepare();
-  $('editor').close(); draw(); toast('ลบเพลงแล้ว');
+  dropCover(id); $('editor').close(); draw(); toast('ลบเพลงแล้ว');
 };
 
 // ---------- player
@@ -330,7 +367,7 @@ function go(step) { const s = neighbour(step); if (!s) return; if (step > 0 && u
 // The next song is read from storage early. When the phone is locked, the change of song
 // must happen at once inside the "ended" event or iOS stops the sound.
 async function prepare() {
-  const n = neighbour(1);
+  const n = neighbour(1); if (current) upcoming();
   if (ahead?.id === n?.id) return;
   if (ahead) URL.revokeObjectURL(ahead.url); ahead = null;
   if (!n || n.id === current.id) return;
@@ -364,13 +401,21 @@ function finish() {
 function label() {
   if (!current) return;
   $('mini').hidden = false; $('miniTitle').textContent = $('title').textContent = current.title;
-  $('cassette').style.setProperty('--c', COLORS[current.color % COLORS.length]);
-  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: 'ตลับเพลง', artwork: [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
+  const u = coverUrl(current), c = colour(current);
+  $('miniCover').replaceChildren(cover(current)); $('player').style.setProperty('--c', c); $('player').style.setProperty('--deep', `color-mix(in srgb, ${c} 45%, #000)`);
+  $('artImg').hidden = !u; $('cassette').style.display = u ? 'none' : ''; if (u) $('artImg').src = u; else $('artImg').removeAttribute('src');
+  $('from').textContent = source && source !== 'all' && listOf(source) ? listOf(source).name : 'ทุกเพลง'; upcoming();
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: 'ตลับเพลง', artwork: [...(u ? [{ src: u, sizes: '600x600', type: 'image/jpeg' }] : []), { src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
 }
+function upcoming() {
+  const n = saved.repeat === 'one' ? current : neighbour(1); $('upnext').hidden = !n; if (!n) return;
+  $('nextTitle').textContent = n.title; $('nextCover').replaceChildren(cover(n));
+}
+$('upnext').onclick = () => next();
 function state() {
   const on = !audio.paused;
   for (const b of [$('play'), $('miniPlay')]) { b.innerHTML = on ? PAUSE : PLAY; b.setAttribute('aria-label', on ? 'หยุดชั่วคราว' : 'เล่น'); }
-  $('cassette').classList.toggle('playing', on);
+  document.body.classList.toggle('playing', on);
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
 }
 let lastSave = 0;
@@ -378,7 +423,7 @@ function tick() {
   const d = total(), p = d ? Math.min(1, audio.currentTime / d) : 0;
   $('miniBar').style.transform = `scaleX(${p})`;
   $('woundL').setAttribute('r', 25 - 9 * p); $('woundR').setAttribute('r', 16 + 9 * p);
-  if (!seeking) { $('seek').value = p * 1000; $('now').textContent = Lib.time(audio.currentTime); }
+  if (!seeking) { $('seek').value = p * 1000; $('seek').style.setProperty('--p', p * 100 + '%'); $('now').textContent = Lib.time(audio.currentTime); }
   $('seek').setAttribute('aria-valuetext', `${Lib.time(audio.currentTime)} จาก ${Lib.time(d)}`);
   $('total').textContent = Lib.time(d);
 }
@@ -389,16 +434,16 @@ audio.ontimeupdate = () => {
 };
 audio.onended = finish;
 audio.onplay = audio.onpause = () => { state(); if (current) keep({ at: audio.currentTime }); };
-$('seek').oninput = () => { seeking = true; $('now').textContent = Lib.time($('seek').value / 1000 * total()); };
+$('seek').oninput = () => { seeking = true; $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); $('now').textContent = Lib.time($('seek').value / 1000 * total()); };
 $('seek').onchange = () => { audio.currentTime = $('seek').value / 1000 * total(); seeking = false; };
 $('play').onclick = $('miniPlay').onclick = flip; $('next').onclick = $('miniNext').onclick = next; $('prev').onclick = prev;
 $('open').onclick = () => $('player').showModal();
-function modes() { $('shuffle').setAttribute('aria-pressed', String(!!saved.shuffle)); $('repeat').textContent = saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'; }
+function modes() { $('shuffle').setAttribute('aria-pressed', String(!!saved.shuffle)); $('repeat').setAttribute('aria-label', saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'); $('repeat').classList.toggle('once', saved.repeat === 'one'); }
 $('shuffle').onclick = () => {
-  keep({ shuffle: !saved.shuffle }); modes(); if (!current) return;
+  keep({ shuffle: !saved.shuffle }); modes(); toast(saved.shuffle ? 'เปิดสุ่มเพลง' : 'ปิดสุ่มเพลง'); if (!current) return;
   if (saved.shuffle) { const at = anchor || current.id; mix(at); anchor = at; prepare(); } else follow();
 };
-$('repeat').onclick = () => { keep({ repeat: saved.repeat === 'one' ? 'all' : 'one' }); modes(); };
+$('repeat').onclick = () => { keep({ repeat: saved.repeat === 'one' ? 'all' : 'one' }); modes(); if (current) upcoming(); toast(saved.repeat === 'one' ? 'วนเพลงเดียว' : 'วนทั้งหมด'); };
 if ('mediaSession' in navigator) for (const [k, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['previoustrack', prev], ['seekto', e => audio.currentTime = e.seekTime]]) try { navigator.mediaSession.setActionHandler(k, f); } catch {}
 
 // ---------- start up

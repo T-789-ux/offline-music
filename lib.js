@@ -23,6 +23,7 @@ const Lib = {
   title(file) {
     return file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\s*\[[\w-]{11}\]$/, '').normalize('NFC').trim() || 'ไม่มีชื่อ';
   },
+  length(s) { const m = Math.round(s / 60); return m < 1 ? 'ไม่ถึง 1 นาที' : m < 60 ? `${m} นาที` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`; },
   time(s) {
     if (!isFinite(s) || s < 0) s = 0;
     s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
