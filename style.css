@@ -108,9 +108,9 @@ input[type=range]::-moz-range-track{height:3px;background:#ffffff4d}input[type=r
 .row{justify-content:flex-start;gap:.75rem;margin:1rem 0 1.5rem}
 .wide{width:100%}.file{position:relative}.solid.file{width:100%}.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .keys .file:focus-within{outline:2px solid #fff;outline-offset:2px}
-#adder p,#picker p,#mover p{margin:.5rem 0;color:var(--soft)}#adder .warn{color:var(--warn)}#ios li a:not(.line-btn){color:inherit}
+#adder p,#picker p,#mover p{margin:.5rem 0;color:var(--soft)}#adder .warn{color:var(--warn)}#adder li a:not(.line-btn){color:inherit}
 summary{min-height:2.75rem;padding:.5rem 0;cursor:pointer}
-#first li{margin-bottom:.6rem}#first ol{padding-left:1.25rem;margin:.25rem 0}#first .line-btn{margin-top:.4rem}
+#adder li{margin-bottom:.6rem}#adder ol{padding-left:1.25rem;margin:.25rem 0}#first .line-btn{margin-top:.4rem}
 #coverRow{display:flex;align-items:center;gap:.9rem;margin-bottom:1rem}#coverRow .cover{width:4.5rem;height:4.5rem;border-radius:.5rem}
 .check,.box{display:flex;align-items:center;gap:.75rem;min-height:2.9rem;overflow-wrap:anywhere}
 .check input,.box input{flex:none;width:1.35rem;height:1.35rem;accent-color:#fff}
@@ -124,3 +124,4 @@ fieldset{border:0;padding:0;margin:1rem 0}legend{padding:0;font-weight:600}
 header #move{margin-left:auto;margin-right:.25rem}
 #player>#toast{width:auto;padding:.75rem 1rem;bottom:auto;top:calc(4rem + env(safe-area-inset-top))}
 #title{padding:.4rem .6rem;margin:-.4rem -.6rem}
+.note .solid{margin-top:.6rem}

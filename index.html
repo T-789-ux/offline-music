@@ -99,6 +99,16 @@
   <textarea id="links" rows="2" placeholder="วางลิงก์ บรรทัดละเพลง" aria-label="ลิงก์ YouTube" autocapitalize="off" spellcheck="false"></textarea>
   <p id="linkMsg" role="status"></p>
   <button id="go" class="solid wide" disabled>แปลงเป็น MP3</button>
+  <div id="droid">
+    <details id="firstDroid"><summary>ใช้ครั้งแรก ตั้งค่าก่อน</summary>
+      <ol>
+        <li><a href="https://f-droid.org/en/packages/com.deniscerri.ytdl/" target="_blank" rel="noopener">ติดตั้ง YTDLnis จาก F-Droid</a> (ฟรี ราว 68 MB) ถ้าเครื่องถาม ให้อนุญาตติดตั้งแอปจากเบราว์เซอร์</li>
+        <li>เปิด YTDLnis หนึ่งครั้ง แล้วกดอนุญาตตามที่แอปขอ</li>
+      </ol>
+    </details>
+    <a id="runDroid" class="solid wide" aria-disabled="true">โหลดจากลิงก์</a>
+    <p id="thenDroid" hidden>กดดาวน์โหลดใน YTDLnis เสร็จแล้วแชร์ไฟล์จาก YTDLnis มาที่ตลับเพลง หรือกลับมาเลือกไฟล์ด้านล่าง อยู่ใน Download โฟลเดอร์ YTDLnis</p>
+  </div>
   <div id="ios">
     <details id="first"><summary>ใช้ครั้งแรก ตั้งค่าก่อน</summary>
       <ol>
@@ -158,7 +168,7 @@
   <p id="whatInfo" role="status"></p>
   <button id="prepare" class="solid wide">เตรียมไฟล์</button>
   <button id="send" class="solid wide" hidden>ส่งไฟล์</button>
-  <p>ส่งด้วย AirDrop แชท หรือบันทึกลง iCloud Drive ก็ได้ ในไฟล์มีทั้งเพลง ปก และเพลย์ลิสต์</p>
+  <p>ส่งด้วย AirDrop, Quick Share, แชท หรือไดรฟ์ก็ได้ และส่งข้ามระหว่าง iPhone กับ Android ได้ ในไฟล์มีทั้งเพลง ปก และเพลย์ลิสต์</p>
   <h3>รับจากเครื่องอื่น</h3>
   <label class="solid file">เลือกไฟล์ที่ได้รับ<input id="receive" type="file" accept=".zip,application/zip"></label>
   <p>เลือกไฟล์ .zip ได้เลย ไม่ต้องแตกไฟล์ก่อน เพลงที่มีอยู่แล้วจะไม่ซ้ำ</p>

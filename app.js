@@ -213,7 +213,10 @@ const stem = f => f.name.normalize('NFC').replace(/\.[^.]+$/, ''), isPicture = f
 async function addFiles(all, missed = '') {
   const files = all.filter(f => !isPicture(f)), pictures = new Map(all.filter(isPicture).map(f => [stem(f), f]));
   if (!files.length) return toast('เลือกไฟล์เพลงด้วย รูปอย่างเดียวเพิ่มไม่ได้');
-  const picture = async f => { const p = pictures.get(stem(f)); if (p) try { return await squarePicture(p); } catch (e) { console.warn(e); } return {}; };
+  const picture = async (f, buf) => { // one chosen along with the song, or the one inside it
+    const chosen = pictures.get(stem(f)); let inside = null; if (!chosen) try { inside = Lib.picture(buf); } catch { /* odd tags */ }
+    if (chosen || inside) try { return await squarePicture(chosen || new Blob([inside])); } catch (e) { console.warn(e); } return {};
+  };
   let added = 0, dup = 0, kept = 0; const into = view, got = []; const bad = [];
   navigator.storage?.persist?.().catch(() => {});
   for (const [i, f] of files.entries()) {
@@ -221,11 +224,11 @@ async function addFiles(all, missed = '') {
     const key = f.name.normalize('NFC') + '|' + f.size;
     const have = songs.find(s => s.key === key); if (have) {
       dup++; got.push(have.id);
-      if (!have.cover) { const p = await picture(f); if (p.cover) try { await tx('readwrite', a => { a.put({ ...have, ...p }); }); Object.assign(have, p); draw(); label(); } catch (e) { console.warn(e); } }
+      if (!have.cover) { const p = await picture(f, await f.arrayBuffer()); if (p.cover) try { await tx('readwrite', a => { a.put({ ...have, ...p }); }); Object.assign(have, p); draw(); label(); } catch (e) { console.warn(e); } }
       continue;
     }
     try {
-      const ext = f.name.split('.').pop().toLowerCase(), buf = await f.arrayBuffer();
+      const ext = f.name.split('.').pop().toLowerCase(), buf = await f.arrayBuffer(), art = await picture(f, buf); // first: converting empties the buffer
       const real = /^(m4a|mp4)$/.test(ext) ? Lib.fixFragmented(buf) : 0;
       const original = new Blob([buf], { type: TYPES[ext] || f.type || 'audio/mpeg' }), info = await measure(original);
       let blob = original, length = real || info.duration, mp3 = null;
@@ -234,7 +237,7 @@ async function addFiles(all, missed = '') {
         if (mp3) { blob = mp3.blob; length = mp3.duration; } else if (!info.bad) kept++;
       }
       if (info.bad && !mp3) { bad.push(f.name); continue; }
-      const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: blob.size, type: blob.type, duration: length, added: Date.now() + i, color: songs.length, ...await picture(f) };
+      const s = { id: crypto.randomUUID(), key, title: Lib.title(f.name), size: blob.size, type: blob.type, duration: length, added: Date.now() + i, color: songs.length, ...art };
       await tx('readwrite', (a, b) => { a.put(s); b.put(blob, s.id); });
       songs.push(s); got.push(s.id); added++; draw();
     } catch (e) {
@@ -261,17 +264,27 @@ $('add').onclick = $('add2').onclick = () => $('adder').showModal();
 
 // ---------- YouTube links: the browser cannot fetch them itself, so a-Shell does it
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(navigator.userAgent);
 const ashell = c => 'ashell:' + encodeURIComponent(c);
 let command = '', ids = [];
 $('setup').href = ashell('pip install -U yt-dlp');
 $('setup').addEventListener('click', () => keep({ ready: true })); $('first').open = !saved.ready;
 $('run').addEventListener('click', () => { $('then').hidden = false; $('first').open = false; });
+// YTDLnis takes one video at a time, so the button walks through the links.
+let nextDroid = 0;
+const droidButton = () => {
+  const id = ids[nextDroid]; $('runDroid').textContent = ids.length > 1 ? (id ? `โหลดเพลงที่ ${nextDroid + 1} จาก ${ids.length}` : 'ส่งไปโหลดครบแล้ว') : 'โหลดจากลิงก์';
+  $('runDroid').setAttribute('aria-disabled', String(!id)); if (id) $('runDroid').href = Lib.droid(id); else $('runDroid').removeAttribute('href');
+};
+$('firstDroid').open = !saved.ready;
+$('runDroid').addEventListener('click', () => { keep({ ready: true }); $('firstDroid').open = false; $('thenDroid').hidden = false; if (ids.length > 1) setTimeout(() => { nextDroid++; droidButton(); }); });
 $('links').oninput = () => {
   const parts = $('links').value.split(/\s+/).filter(Boolean), wrong = parts.filter(p => !Lib.videoId(p)).length;
   ids = [...new Set(parts.map(Lib.videoId).filter(Boolean))]; $('go').disabled = adding || !ids.length;
   command = ids.length ? Lib.command(ids, IOS ? '~/Documents/Music/' : '') : '';
   $('linkMsg').textContent = [ids.length && `พร้อมโหลด ${ids.length} เพลง`, wrong && `ใช้ไม่ได้ ${wrong} ลิงก์ ต้องเป็นลิงก์วิดีโอ YouTube`].filter(Boolean).join(' ');
   $('copy').disabled = !command; $('run').setAttribute('aria-disabled', String(!command));
+  nextDroid = 0; droidButton();
   if (command) $('run').href = ashell(command); else $('run').removeAttribute('href');
 };
 $('copy').onclick = async () => {
@@ -309,7 +322,7 @@ $('go').onclick = () => {
     $('links').value = missed.map(x => 'https://youtu.be/' + x).join('\n'); $('links').oninput();
   });
 };
-const pcLabel = () => { const phone = IOS && !saved.pc; $('ios').hidden = !phone; $('go').hidden = phone;  $('pcState').textContent = saved.pc ? 'เชื่อมต่อคอมแล้ว' : 'เชื่อมต่อคอมที่ช่วยโหลด'; $('pc').value = saved.pc || ''; };
+const pcLabel = () => { const phone = (IOS || ANDROID) && !saved.pc; $('ios').hidden = !phone || !IOS; $('droid').hidden = !phone || !ANDROID; $('copy').hidden = ANDROID; $('go').hidden = phone;  $('pcState').textContent = saved.pc ? 'เชื่อมต่อคอมแล้ว' : 'เชื่อมต่อคอมที่ช่วยโหลด'; $('pc').value = saved.pc || ''; };
 $('pcSave').onclick = async () => {
   const at = Lib.helper($('pc').value); if (!at) return toast('ที่อยู่ต้องลงท้ายด้วย .ts.net');
   const old = saved.pc; saved.pc = at; $('pcSave').disabled = true;
@@ -353,7 +366,7 @@ $('prepare').onclick = () => busy(async () => {
 });
 async function handOver(file) {
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('ส่งไม่สำเร็จ ลองอีกครั้ง'); } return; }
-  const a = make('a', { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  const a = make('a', { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('บันทึกไว้ในโฟลเดอร์ดาวน์โหลดแล้ว');
 }
 $('send').onclick = () => handOver(parcel);
 
@@ -627,6 +640,27 @@ if (!(navigator.standalone || matchMedia('(display-mode: standalone)').matches))
   $('install').hidden = false;
   $('install').textContent = IOS ? 'ติดตั้งก่อนเพิ่มเพลง: ใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" จากนั้นเปิดจากไอคอนบนหน้าจอโฮม' : 'ติดตั้งก่อนเพิ่มเพลง: เปิดเมนูของเบราว์เซอร์ แล้วเลือก "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"';
 }
+// Android offers its own install window; the button brings it up.
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); const b = make('button', { className: 'solid', textContent: 'ติดตั้งแอป' });
+  b.onclick = async () => { e.prompt(); if ((await e.userChoice).outcome === 'accepted') $('install').hidden = true; };
+  $('install').replaceChildren('ติดตั้งลงเครื่องก่อนเพิ่มเพลง', make('br'), b);
+});
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+// Things shared to this app from another one on Android. sw.js leaves them in a small inbox.
+async function openInbox() {
+  if (!new URLSearchParams(location.search).has('shared')) return;
+  history.replaceState(null, '', './'); const files = []; let words = '';
+  try {
+    const box = await caches.open('talub-inbox');
+    for (const k of await box.keys()) { const r = await box.match(k), name = decodeURIComponent(r.headers.get('x-name') || ''); if (name) files.push(new File([await r.blob()], name, { type: r.headers.get('content-type') || '' })); else words = await r.text(); }
+    await caches.delete('talub-inbox');
+  } catch (e) { console.error(e); return toast('รับไฟล์ที่แชร์มาไม่ได้ ลองเลือกไฟล์จากในแอป'); }
+  const zip = files.find(f => /\.zip$/i.test(f.name)); if (zip) return busy(() => receive(zip));
+  if (files.length) return busy(() => addFiles(files));
+  const links = [...new Set(words.split(/\s+/).map(Lib.videoId).filter(Boolean))];
+  if (links.length) { $('adder').showModal(); $('links').value = links.map(x => 'https://youtu.be/' + x).join('\n'); $('links').oninput(); } else toast('ไม่พบเพลงหรือลิงก์ YouTube ในสิ่งที่แชร์มา');
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
 modes(); state();
 (async () => {
@@ -634,4 +668,5 @@ modes(); state();
   view = listOf(saved.view) ? saved.view : 'all'; source = listOf(saved.source) ? saved.source : 'all'; draw();
   queue = order(source).map(s => s.id);
   const s = song(saved.last); if (s && !current) { if (saved.shuffle) mix(s.id); anchor = queue.includes(s.id) ? s.id : null; start(s, false, saved.at || 0); }
+  await openInbox();
 })();
